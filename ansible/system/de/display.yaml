@@ -1,0 +1,141 @@
+---
+- name: Display Setup - Display Manager, Wallpaper, Monitor Layout, HiDPI Scaling
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Install display packages
+      apt:
+        name:
+          - lightdm
+          - slick-greeter
+        state: present
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Copy wallpaper to user directory
+      ansible.builtin.copy:
+        src: ../../../laptop/wallpaper/venom_wallpaper.jpg
+        dest: "{{ user_home }}/Pictures/wallpaper.jpg"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+    - name: Copy wallpaper to system directory for LightDM
+      ansible.builtin.copy:
+        src: ../../../laptop/wallpaper/venom_wallpaper.jpg
+        dest: "/usr/share/backgrounds/wallpaper.jpg"
+        mode: '0644'
+      become: yes
+
+    - name: Configure LightDM to use slick greeter
+      ansible.builtin.ini_file:
+        path: /etc/lightdm/lightdm.conf
+        section: Seat:*
+        option: greeter-session
+        value: slick-greeter
+        create: yes
+        mode: '0644'
+      become: yes
+      notify: Restart LightDM
+
+    - name: Configure slick greeter background
+      ansible.builtin.ini_file:
+        path: /etc/lightdm/slick-greeter.conf
+        section: Greeter
+        option: background
+        value: /usr/share/backgrounds/wallpaper.jpg
+        create: yes
+        mode: '0644'
+      become: yes
+      notify: Restart LightDM
+
+    - name: Configure slick greeter to show clock
+      ansible.builtin.ini_file:
+        path: /etc/lightdm/slick-greeter.conf
+        section: Greeter
+        option: show-clock
+        value: "true"
+        create: yes
+        mode: '0644'
+      become: yes
+      notify: Restart LightDM
+
+    - name: Configure slick greeter clock format
+      ansible.builtin.ini_file:
+        path: /etc/lightdm/slick-greeter.conf
+        section: Greeter
+        option: clock-format
+        value: "%H:%M"
+        create: yes
+        mode: '0644'
+      become: yes
+      notify: Restart LightDM
+
+    - name: Configure slick greeter to draw user backgrounds
+      ansible.builtin.ini_file:
+        path: /etc/lightdm/slick-greeter.conf
+        section: Greeter
+        option: draw-user-backgrounds
+        value: "false"
+        create: yes
+        mode: '0644'
+      become: yes
+      notify: Restart LightDM
+
+    - name: Create screenlayout directory
+      ansible.builtin.file:
+        path: "{{ user_home }}/.screenlayout"
+        state: directory
+        mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+    - name: Deploy screenlayout scripts
+      ansible.builtin.copy:
+        src: "../../../laptop/screenlayout/{{ item }}"
+        dest: "{{ user_home }}/.screenlayout/{{ item }}"
+        mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+      loop:
+        - auto-detect.sh
+        - docked.sh
+        - undocked.sh
+
+    - name: Deploy xprofile for display scaling
+      ansible.builtin.copy:
+        src: ../../../laptop/xprofile
+        dest: "{{ user_home }}/.xprofile"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+    - name: Create ~/.local/bin directory
+      ansible.builtin.file:
+        path: "{{ user_home }}/.local/bin"
+        state: directory
+        mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+    - name: Deploy Firefox wrapper to reduce GDK scaling
+      ansible.builtin.copy:
+        src: ../../../laptop/bin/firefox
+        dest: "{{ user_home }}/.local/bin/firefox"
+        mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+  handlers:
+    - name: Restart LightDM
+      ansible.builtin.systemd:
+        name: lightdm
+        state: restarted
+      become: yes

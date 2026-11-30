@@ -1,0 +1,174 @@
+---
+- name: Install and configure Gitea
+  hosts: gitea_lxc
+  become: true
+  vars:
+    gitea_user: gitea
+    gitea_home: /etc/gitea
+    gitea_work_dir: /var/lib/gitea
+    gitea_admin_user: gitea
+    gitea_admin_password: changeme
+    gitea_admin_email: admin@gitea.local
+
+  tasks:
+    - name: Install dependencies
+      ansible.builtin.apt:
+        name:
+          - git
+          - sqlite3
+          - curl
+        state: present
+        update_cache: true
+
+    - name: Get latest Gitea release info
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/go-gitea/gitea/releases/latest
+        return_content: true
+      register: gitea_release
+
+    - name: Set Gitea version fact
+      ansible.builtin.set_fact:
+        gitea_version: "{{ gitea_release.json.tag_name | regex_replace('^v', '') }}"
+
+    - name: Download Gitea binary
+      ansible.builtin.get_url:
+        url: "https://github.com/go-gitea/gitea/releases/download/v{{ gitea_version }}/gitea-{{ gitea_version }}-linux-amd64"
+        dest: /usr/local/bin/gitea
+        mode: '0755'
+        owner: root
+        group: root
+
+    - name: Create gitea system group
+      ansible.builtin.group:
+        name: "{{ gitea_user }}"
+        system: true
+        state: present
+
+    - name: Create gitea system user
+      ansible.builtin.user:
+        name: "{{ gitea_user }}"
+        group: "{{ gitea_user }}"
+        system: true
+        shell: /bin/bash
+        home: "{{ gitea_home }}"
+        create_home: false
+        state: present
+
+    - name: Create gitea work directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ gitea_user }}"
+        group: "{{ gitea_user }}"
+        mode: '0750'
+      loop:
+        - "{{ gitea_work_dir }}"
+        - "{{ gitea_work_dir }}/custom"
+        - "{{ gitea_work_dir }}/data"
+        - "{{ gitea_work_dir }}/log"
+        - "{{ gitea_work_dir }}/data/.ssh"
+
+    - name: Create gitea config directory
+      ansible.builtin.file:
+        path: "{{ gitea_home }}"
+        state: directory
+        owner: root
+        group: "{{ gitea_user }}"
+        mode: '0770'
+
+    - name: Create .ssh symlink in config directory
+      ansible.builtin.file:
+        src: "{{ gitea_work_dir }}/data/.ssh"
+        dest: "{{ gitea_home }}/.ssh"
+        state: link
+        owner: "{{ gitea_user }}"
+        group: "{{ gitea_user }}"
+
+    - name: Check if app.ini already exists
+      ansible.builtin.stat:
+        path: "{{ gitea_home }}/app.ini"
+      register: app_ini_stat
+
+    - name: Generate secret key
+      ansible.builtin.command:
+        cmd: openssl rand -hex 32
+      register: gitea_secret
+      changed_when: false
+      when: not app_ini_stat.stat.exists
+
+    - name: Write Gitea app.ini
+      ansible.builtin.copy:
+        content: |
+          APP_NAME = Gitea
+
+          [server]
+          HTTP_PORT = 3000
+
+          [database]
+          DB_TYPE = sqlite3
+          PATH    = {{ gitea_work_dir }}/data/gitea.db
+
+          [security]
+          INSTALL_LOCK = true
+          SECRET_KEY   = {{ gitea_secret.stdout }}
+        dest: "{{ gitea_home }}/app.ini"
+        owner: root
+        group: "{{ gitea_user }}"
+        mode: '0660'
+      when: not app_ini_stat.stat.exists
+
+    - name: Write gitea systemd service
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=Gitea
+          After=network.target
+
+          [Service]
+          Type=simple
+          User={{ gitea_user }}
+          Group={{ gitea_user }}
+          WorkingDirectory={{ gitea_work_dir }}/
+          ExecStart=/usr/local/bin/gitea web --config {{ gitea_home }}/app.ini
+          Restart=always
+          RestartSec=2s
+          Environment=USER={{ gitea_user }} HOME={{ gitea_home }} GITEA_WORK_DIR={{ gitea_work_dir }}
+
+          [Install]
+          WantedBy=multi-user.target
+        dest: /etc/systemd/system/gitea.service
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Enable and start Gitea service
+      ansible.builtin.systemd:
+        name: gitea
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Wait for Gitea to be ready
+      ansible.builtin.wait_for:
+        port: 3000
+        timeout: 30
+
+    - name: Check if admin user already exists
+      ansible.builtin.command:
+        cmd: /usr/local/bin/gitea admin user list --config {{ gitea_home }}/app.ini
+      register: gitea_users
+      become_user: "{{ gitea_user }}"
+      changed_when: false
+
+    - name: Create Gitea admin user
+      ansible.builtin.command:
+        cmd: >
+          /usr/local/bin/gitea admin user create
+          --config {{ gitea_home }}/app.ini
+          --admin
+          --username {{ gitea_admin_user }}
+          --password {{ gitea_admin_password }}
+          --email {{ gitea_admin_email }}
+          --must-change-password=false
+      become_user: "{{ gitea_user }}"
+      when: gitea_admin_user not in gitea_users.stdout

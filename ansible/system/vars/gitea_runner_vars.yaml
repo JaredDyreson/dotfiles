@@ -1,0 +1,34 @@
+---
+# Proxmox Configuration
+proxmox:
+  host: "192.168.1.253"
+  port: 8006
+  node: "blueberry"
+  user: "root@pam"
+  token_id: "ansible-provisioner" 
+  token_secret: "929e0b25-0b67-4c20-9910-3158eebfcd9a"
+
+# LXC Configuration
+lxc:
+  vmid: 104  # Unique VM ID for this container
+  hostname: "gitea-runner"
+  ostemplate: "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst"
+  storage: "local-lvm"
+  disk_size: "8"
+  cores: 1
+  memory: 512
+  swap: 512
+  bridge: "vmbr0"
+  password: "password123"  # Replace with a secure password
+
+# Gitea Configuration
+gitea:
+  url: "http://gitea:3000/"
+  api_token: "4fdd6cd05a1df6274349570aff22d43f8924a024"
+
+# Runner Configuration
+runner:
+  version: "0.2.13"
+  workdir: "/var/lib/gitea/act_runner"
+  user: "git"
+  group: "git"

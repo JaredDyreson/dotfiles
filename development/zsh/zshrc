@@ -1,0 +1,186 @@
+precmd() { printf '\e[4 q'; }
+export ZSH="$HOME/.oh-my-zsh"
+export PAGER="most"
+
+# Add user binaries to PATH
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+
+alias tlmgr='/usr/share/texmf-dist/scripts/texlive/tlmgr.pl --usermode'
+
+## File Manipulation
+
+alias sz="source ~/.zshrc"
+alias zrc="nvim ~/.zshrc"
+alias vrc="nvim ~/.nvimrc"
+alias dc="cd"
+alias rm='nocorrect rm'
+
+# ZSH Environment Variables
+
+ZSH_THEME="robbyrussell"
+HYPHEN_INSENSITIVE="true"
+DISABLE_AUTO_TITLE="false"
+ENABLE_CORRECTION="true"
+
+[[ -n "$SSH_CONNECTION" ]] && export EDITOR='nvim'
+
+export VISUAL=nvim
+export EDITOR="$VISUAL"
+
+# Colors
+default=$(tput sgr0)
+red=$(tput setaf 1)
+green=$(tput setaf 2)
+purple=$(tput setaf 5)
+orange=$(tput setaf 9)
+
+# Less colors for man pages
+export PAGER=less
+export LESS='--incsearch  --ignore-case --status-column --LONG-PROMPT --RAW-CONTROL-CHARS --HILITE-UNREAD --tabs=4 --no-init --window=2 '
+# Begin blinking
+export LESS_TERMCAP_mb=$red
+# Begin bold
+export LESS_TERMCAP_md=$orange
+# End mode
+export LESS_TERMCAP_me=$default
+# End standout-mode
+export LESS_TERMCAP_se=$default
+# Begin standout-mode - info box
+export LESS_TERMCAP_so=$purple
+# End underline
+export LESS_TERMCAP_ue=$default
+# Begin underline
+export LESS_TERMCAP_us=$green
+
+# Root cause: Likely introduced by https://github.com/neovim/neovim/pull/36261. When guicursor="", nvim now
+# emits the terminfo Se "reset cursor style" sequence on entry/exit. Most terminfo entries define Se as \E[2 q
+# (steady block) instead of the correct \E[0 q (reset to terminal default). So nvim "resets" the cursor to a
+# hardcoded block rather than your shell-set underscore.
+# 
+# Workarounds:
+# - Set $TERM=iterm2 or another terminal whose terminfo has correct Se (Alacritty does)
+# - Compile a custom terminfo with Se=\E[0 q
+# - Pin nvim to 0.11.x on the remote
+# - Watch https://github.com/neovim/neovim/pull/39555 — the planned fix
+# 
+# Sources:
+# - https://github.com/neovim/neovim/issues/38987
+# - https://github.com/neovim/neovim/pull/36261
+# - https://github.com/neovim/neovim/pull/39555
+#
+# Forces neovim to not use a block cursor. If it's pissing you off that bad, use 0.11.7
+export TERM=alacritty
+
+source $ZSH/oh-my-zsh.sh
+
+# Aliases
+
+alias ls='ls -v --color=auto'
+alias sl="ls"
+alias vi="nvim"
+alias vim="nvim"
+
+source $ZSH/custom/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+source $ZSH/custom/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+
+unsetopt BEEP
+setopt no_share_history
+unsetopt share_history
+
+# BEGIN: Git workflows
+eval $(ssh-agent) > /dev/null
+
+export GH_PAGER=
+alias ga="git add --patch"
+alias gc="EDITOR=vim git commit"
+alias gd="git diff"
+alias gl="git log --graph --pretty --decorate"
+alias gp="git push"
+alias gs="git status"
+
+function gr() {
+    cd "$(git rev-parse --show-toplevel)"
+}
+
+function remote-branches() {
+    {
+        printf "BRANCH\tLAST COMMIT\tAUTHOR\tMESSAGE\n"
+        git for-each-ref --sort=-committerdate refs/remotes/ \
+            --format='%(refname:short)|%(committerdate:relative)|%(authorname)|%(subject)' | \
+            while IFS='|' read -r branch date author message; do
+                branch="${branch#origin/}"
+                # Skip the HEAD symbolic reference
+                [[ "$branch" == "origin" ]] && continue
+                printf "%s\t%s\t%s\t%s\n" "$branch" "$date" "$author" "$message"
+            done
+    } | column -t -s $'\t'
+}
+
+function show_large_git_files() {
+    git rev-list --objects --all --missing=print |
+      git cat-file --batch-check='%(objecttype) %(objectname) %(objectsize) %(rest)' |
+      sed -n 's/^blob //p' |
+      sort --numeric-sort --key=2 |
+      cut -c 1-12,41- | $(command -v gnumfmt || echo numfmt) --field=2 --to=iec-i --suffix=B --padding=7 --round=nearest
+}
+
+# END: Git workflows
+
+function np() {
+    # Simple script to make temporary source files. Helpful if you want to test code snippets
+
+    DEST="/tmp/scratch"
+
+    [[ ! -d "$DEST" ]] && mkdir "$DEST"
+
+    [[ -z "$@" ]] && exit
+
+    [[ "$1" == "c" ]] && EXT="c"
+    [[ "$(grep "py.*" <<< "$1")" ]] && EXT="py"
+    [[ "$1" == "cpp" ]] && EXT="cpp"
+    [[ "$1" == "md" ]] && EXT="md"
+    [[ "$1" == "js" ]] && EXT="js"
+    [[ "$1" == "php" ]] && EXT="php"
+    [[ "$1" == "rust" ]] && EXT="rs" || EXT="$1"
+
+    [[ -z "$EXT" ]] && exit
+
+    filename="$(cat /dev/urandom | tr -dc 'a-zA-Z0-9' | fold -w 32 | head -n 1)"
+
+    FILE="$DEST/$filename.$EXT"
+
+    vim "$FILE"
+
+    [[ ! -f "$FILE" ]] && exit
+
+    RENAME="$(grep -io "rename.*" "$FILE" | awk '{print $2}')"
+
+    if [[ "$RENAME" ]]; then
+        mv "$FILE" "$DEST"/"$RENAME"
+        FILE=""$DEST"/$RENAME"
+        sed -i '/.*rename.*/d' "$FILE"
+    fi
+
+    echo "[+] Temporary scratch paper can be found in $FILE"
+}
+alias n="np txt"
+alias glow="glow --tui --line-numbers"
+
+function delete_failed_cancelled_runs() {
+    for status in failure cancelled; do
+        echo "Deleting $status workflow runs..."
+        gh run list --status "$status" --json databaseId --jq '.[].databaseId' | \
+            xargs -r -I {} gh run delete {} --yes
+    done
+}
+
+# Create a new temporary directory to have a conversation with claude
+function sc() {
+    CURRENT="$PWD"
+    TEMP_DIR=$(mktemp -d)
+    cd "$TEMP_DIR"
+    claude
+    cd "$CURRENT"
+}
+
+# HELLLO WORLD

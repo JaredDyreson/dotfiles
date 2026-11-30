@@ -1,0 +1,23 @@
+- name: Install media and communication applications
+  hosts: all
+
+  tasks:
+    - name: Install media applications
+      ansible.builtin.apt:
+        name:
+          - vlc
+        state: present
+        update_cache: true
+      become: true
+
+    - name: Download Balena Etcher repository setup script
+      ansible.builtin.uri:
+        url: https://github.com/balena-io/etcher/releases/download/v2.1.4/balena-etcher_2.1.4_amd64.deb
+        dest: /tmp/balena-etcher-deb.deb
+        mode: '0755'
+      become: true
+
+    - name: Install Balena Etcher
+      ansible.builtin.apt:
+        deb: /tmp/balena-etcher-deb.deb
+      become: true

@@ -1,0 +1,106 @@
+- name: Install latest Zig compiler
+  hosts: all
+  vars:
+    zig_install_dir: "/opt/zig"
+    zig_download_index: "https://ziglang.org/download/index.json"
+    zig_arch: "x86"
+
+  tasks:
+    - name: Install dependencies
+      ansible.builtin.apt:
+        name:
+          - curl
+          - jq
+          - tar
+          - xz-utils
+        state: present
+        update_cache: true
+      become: true
+
+    - name: Fetch latest Zig version metadata
+      ansible.builtin.uri:
+        url: "{{ zig_download_index }}"
+        return_content: true
+      register: zig_index
+
+    - name: Extract latest Zig download URL
+      ansible.builtin.set_fact:
+        zig_tarball_url: "{{ zig_index.json.master['x86_64-linux'].tarball }}"
+        zig_version: "{{ zig_index.json.master.version }}"
+
+    - name: Check if Zig is already installed
+      ansible.builtin.stat:
+        path: "{{ zig_install_dir }}/zig"
+      register: zig_binary
+
+    - name: Get installed Zig version
+      ansible.builtin.shell: "{{ zig_install_dir }}/zig version"
+      register: installed_version
+      when: zig_binary.stat.exists
+      ignore_errors: true
+      changed_when: false
+
+    - name: Display versions
+      ansible.builtin.debug:
+        msg: "Installed: {{ installed_version.stdout | default('None') }} | Latest: {{ zig_version }}"
+
+    - name: Create Zig installation directory
+      ansible.builtin.file:
+        path: "{{ zig_install_dir }}"
+        state: directory
+        mode: '0755'
+      become: true
+
+    - name: Download latest Zig tarball
+      ansible.builtin.get_url:
+        url: "{{ zig_tarball_url }}"
+        dest: "/tmp/zig-latest.tar.xz"
+        mode: '0644'
+      when: not zig_binary.stat.exists or installed_version.stdout != zig_version
+
+    #- name: Remove old Zig installation
+    #  ansible.builtin.file:
+    #    path: "{{ zig_install_dir }}"
+    #    state: absent
+    #  become: true
+    #  when: not zig_binary.stat.exists or installed_version.stdout != zig_version
+
+    - name: Recreate Zig installation directory
+      ansible.builtin.file:
+        path: "{{ zig_install_dir }}"
+        state: directory
+        mode: '0755'
+      become: true
+      when: not zig_binary.stat.exists or installed_version.stdout != zig_version
+
+    - name: Extract Zig tarball
+      ansible.builtin.unarchive:
+        src: "/tmp/zig-latest.tar.xz"
+        dest: "{{ zig_install_dir }}"
+        remote_src: true
+        extra_opts:
+          - --strip-components=1
+      become: true
+      when: not zig_binary.stat.exists or installed_version.stdout != zig_version
+
+    - name: Create symlink in /usr/local/bin
+      ansible.builtin.file:
+        src: "{{ zig_install_dir }}/zig"
+        dest: "/usr/local/bin/zig"
+        state: link
+        force: true
+      become: true
+
+    - name: Verify Zig installation
+      ansible.builtin.shell: zig version
+      register: zig_version_output
+      changed_when: false
+
+    - name: Display Zig version
+      ansible.builtin.debug:
+        msg: "Zig {{ zig_version_output.stdout }} installed successfully"
+
+    - name: Clean up tarball
+      ansible.builtin.file:
+        path: "/tmp/zig-latest.tar.xz"
+        state: absent

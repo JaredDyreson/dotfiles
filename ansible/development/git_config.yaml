@@ -1,0 +1,32 @@
+- name: Configure git user settings
+  hosts: all
+
+  tasks:
+    - name: Verify git variables are defined
+      ansible.builtin.assert:
+        that:
+          - git.user is defined
+          - git.email is defined
+        fail_msg: "git.user and git.email must be defined in inventory"
+
+    - name: Ensure git is installed
+      ansible.builtin.apt:
+        name: git
+        state: present
+      become: yes
+
+    - name: Set git user name
+      community.general.git_config:
+        name: user.name
+        scope: global
+        value: "{{ git.user }}"
+      become: true
+      become_user: "{{ ansible_user }}"
+
+    - name: Set git user email
+      community.general.git_config:
+        name: user.email
+        scope: global
+        value: "{{ git.email }}"
+      become: true
+      become_user: "{{ ansible_user }}"

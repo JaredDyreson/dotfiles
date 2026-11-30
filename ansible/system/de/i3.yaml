@@ -1,0 +1,196 @@
+---
+- name: System Setup - Install Development Tools and Window Manager
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Install build dependencies
+      apt:
+        name:
+          - meson
+          - ninja-build
+          - gcc
+          - pkg-config
+          - git
+          - libxcb1-dev
+          - libxcb-keysyms1-dev
+          - libpango1.0-dev
+          - libxcb-util0-dev
+          - libxcb-icccm4-dev
+          - libyajl-dev
+          - libstartup-notification0-dev
+          - libxcb-randr0-dev
+          - libev-dev
+          - libxcb-cursor-dev
+          - libxcb-xinerama0-dev
+          - libxcb-xkb-dev
+          - libxkbcommon-dev
+          - libxkbcommon-x11-dev
+          - libxcb-shape0-dev
+          - libxcb-xrm-dev
+          - libconfuse-dev
+          - libasound2-dev
+          - libpulse-dev
+          - libnl-genl-3-dev
+          - libcap-dev
+          - asciidoc
+        state: present
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install i3 runtime dependencies
+      apt:
+        name:
+          - feh
+        state: present
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Get latest i3 release tag
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/i3/i3/releases/latest
+        return_content: true
+      register: i3_release
+
+    - name: Get installed i3 version
+      ansible.builtin.command: i3 --version
+      register: installed_i3
+      failed_when: false
+      changed_when: false
+
+    - name: Set i3 version facts
+      ansible.builtin.set_fact:
+        target_i3_version: "{{ i3_release.json.tag_name | regex_replace('^v', '') }}"
+        installed_i3_version: >-
+          {{ installed_i3.stdout | regex_search('i3 version ([\d.]+)', '\1') | first
+             if installed_i3.rc == 0
+             else '0.0.0' }}
+
+    - name: Show i3 version comparison
+      ansible.builtin.debug:
+        msg: "Installed: {{ installed_i3_version }} | Target: {{ target_i3_version }}"
+
+    - name: Clone i3 repository
+      ansible.builtin.git:
+        repo: https://github.com/i3/i3
+        dest: /tmp/i3
+        version: "{{ i3_release.json.tag_name }}"
+        update: true
+        force: true
+      when: installed_i3_version != target_i3_version
+
+    - name: Configure i3 build with meson
+      ansible.builtin.command:
+        cmd: meson setup build
+        chdir: /tmp/i3
+      when: installed_i3_version != target_i3_version
+
+    - name: Compile i3
+      ansible.builtin.command:
+        cmd: ninja -C build
+        chdir: /tmp/i3
+      when: installed_i3_version != target_i3_version
+
+    - name: Install i3
+      ansible.builtin.command:
+        cmd: ninja -C build install
+        chdir: /tmp/i3
+      become: true
+      when: installed_i3_version != target_i3_version
+
+    - name: Get latest i3status release tag
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/i3/i3status/releases/latest
+        return_content: true
+      register: i3status_release
+
+    - name: Get installed i3status version
+      ansible.builtin.command: i3status --version
+      register: installed_i3status
+      failed_when: false
+      changed_when: false
+
+    - name: Set i3status version facts
+      ansible.builtin.set_fact:
+        target_i3status_version: "{{ i3status_release.json.tag_name | regex_replace('^v', '') }}"
+        installed_i3status_version: >-
+          {{ installed_i3status.stdout | regex_search('i3status ([\d.]+)', '\1') | first
+             if installed_i3status.rc == 0
+             else '0.0.0' }}
+
+    - name: Show i3status version comparison
+      ansible.builtin.debug:
+        msg: "Installed: {{ installed_i3status_version }} | Target: {{ target_i3status_version }}"
+
+    - name: Clone i3status repository
+      ansible.builtin.git:
+        repo: https://github.com/i3/i3status
+        dest: /tmp/i3status
+        version: "{{ i3status_release.json.tag_name }}"
+        update: true
+        force: true
+      when: installed_i3status_version != target_i3status_version
+
+    - name: Configure i3status build with meson
+      ansible.builtin.command:
+        cmd: meson setup build
+        chdir: /tmp/i3status
+      when: installed_i3status_version != target_i3status_version
+
+    - name: Compile i3status
+      ansible.builtin.command:
+        cmd: ninja -C build
+        chdir: /tmp/i3status
+      when: installed_i3status_version != target_i3status_version
+
+    - name: Install i3status
+      ansible.builtin.command:
+        cmd: ninja -C build install
+        chdir: /tmp/i3status
+      become: true
+      when: installed_i3status_version != target_i3status_version
+
+    - name: Create i3 config directory
+      ansible.builtin.file:
+        path: "{{ user_home }}/.config/i3"
+        state: directory
+        mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+    - name: Copy i3 configuration
+      ansible.builtin.copy:
+        src: ../../../laptop/i3/config
+        dest: "{{ user_home }}/.config/i3/config"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+    - name: Copy i3 scripts
+      ansible.builtin.copy:
+        src: ../../../laptop/i3/scripts/
+        dest: "{{ user_home }}/.config/i3/scripts/"
+        mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+    - name: Create i3status config directory
+      ansible.builtin.file:
+        path: "{{ user_home }}/.config/i3status"
+        state: directory
+        mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+    - name: Copy i3status configuration
+      ansible.builtin.copy:
+        src: ../../../laptop/i3/i3status.conf
+        dest: "{{ user_home }}/.config/i3status/config"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no

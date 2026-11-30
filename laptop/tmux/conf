@@ -1,0 +1,29 @@
+set -g prefix C-a
+unbind-key C-b
+bind-key C-a send-prefix
+set -s escape-time 0
+bind r source-file ~/.tmux.conf \; display-message "Config reloaded..."
+set -g status-right "%Y-%m-%d %H:%M"
+set -g status-left ""
+set -g window-status-current-format "#I:#W*"
+set -g window-status-format "#I:#W"
+bind R \
+    set -g renumber-windows on\; \
+    new-window\; kill-window\; \
+    set -g renumber-windows off\; \
+    display-message "Windows reordered..."
+
+bind-key C-f run "fg"
+
+bind-key -n M-0 selectw -t 0
+bind-key -n M-1 selectw -t 1
+bind-key -n M-2 selectw -t 2
+bind-key -n M-3 selectw -t 3
+bind-key -n M-4 selectw -t 4
+bind-key -n M-5 selectw -t 5
+bind-key -n M-6 selectw -t 6
+bind-key -n M-7 selectw -t 7
+bind-key -n M-8 selectw -t 8
+bind-key -n M-9 selectw -t 9
+set-window-option -g mode-keys vi
+set-option -g history-limit 10000

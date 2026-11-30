@@ -1,0 +1,127 @@
+---
+- name: Install and configure GitHub Actions self-hosted runners
+  hosts: gh_runners_lxc
+  vars:
+    runner_user: runner
+    runner_home: /opt/actions-runner
+    runner_version: "2.322.0"
+    runner_arch: linux-x64
+
+  tasks:
+    - name: Install dependencies
+      ansible.builtin.apt:
+        name:
+          - curl
+          - jq
+          - tar
+          #- libicu72
+          #- libssl3
+        state: present
+        update_cache: true
+
+    - name: Create runner system group
+      ansible.builtin.group:
+        name: "{{ runner_user }}"
+        system: true
+        state: present
+
+    - name: Create runner system user
+      ansible.builtin.user:
+        name: "{{ runner_user }}"
+        group: "{{ runner_user }}"
+        system: true
+        shell: /bin/bash
+        home: "{{ runner_home }}"
+        create_home: true
+        state: present
+
+    - name: Download runner tarball
+      ansible.builtin.get_url:
+        url: "https://github.com/actions/runner/releases/download/v{{ runner_version }}/actions-runner-{{ runner_arch }}-{{ runner_version }}.tar.gz"
+        dest: "/tmp/actions-runner.tar.gz"
+        mode: '0644'
+
+    - name: Extract runner tarball
+      ansible.builtin.unarchive:
+        src: /tmp/actions-runner.tar.gz
+        dest: "{{ runner_home }}"
+        remote_src: true
+        owner: "{{ runner_user }}"
+        group: "{{ runner_user }}"
+        creates: "{{ runner_home }}/config.sh"
+
+    - name: Set runner URL for org scope
+      ansible.builtin.set_fact:
+        runner_url: "https://github.com/{{ runner_owner }}"
+        runner_api_url: "https://api.github.com/orgs/{{ runner_owner }}/actions/runners/registration-token"
+      when: runner_scope == "org"
+
+    - name: Set runner URL for repo scope
+      ansible.builtin.set_fact:
+        runner_url: "https://github.com/{{ runner_owner }}/{{ runner_repo }}"
+        runner_api_url: "https://api.github.com/repos/{{ runner_owner }}/{{ runner_repo }}/actions/runners/registration-token"
+      when: runner_scope == "repo"
+
+    - name: Fetch registration token
+      ansible.builtin.uri:
+        url: "{{ runner_api_url }}"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ runner_pat }}"
+          Accept: application/vnd.github+json
+        status_code: 201
+        return_content: true
+      register: reg_token_response
+
+    - name: Check if runner is already configured
+      ansible.builtin.stat:
+        path: "{{ runner_home }}/.runner"
+      register: runner_configured
+
+    - name: Configure runner
+      ansible.builtin.command:
+        cmd: >
+          ./config.sh
+          --unattended
+          --replace
+          --url {{ runner_url }}
+          --token {{ reg_token_response.json.token }}
+          --name {{ inventory_hostname }}
+          --labels self-hosted,linux,x64,proxmox
+        chdir: "{{ runner_home }}"
+      become: true
+      become_user: "{{ runner_user }}"
+      become_method: su
+      when: not runner_configured.stat.exists
+
+    - name: Write systemd service
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=GitHub Actions Runner ({{ inventory_hostname }})
+          After=network.target
+
+          [Service]
+          Type=simple
+          User={{ runner_user }}
+          Group={{ runner_user }}
+          WorkingDirectory={{ runner_home }}
+          ExecStart={{ runner_home }}/bin/Runner.Listener run
+          Restart=always
+          RestartSec=5s
+          KillSignal=SIGTERM
+          TimeoutStopSec=5min
+
+          [Install]
+          WantedBy=multi-user.target
+        dest: /etc/systemd/system/actions-runner.service
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Enable and start runner service
+      ansible.builtin.systemd:
+        name: actions-runner
+        enabled: true
+        state: started
+        daemon_reload: true

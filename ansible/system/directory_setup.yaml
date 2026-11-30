@@ -1,0 +1,38 @@
+- name: Create and remove un/needed directories on the system
+  hosts: all
+
+  vars:
+    home: "/home/jared"
+
+  tasks:
+    - name: Create projects directory
+      ansible.builtin.file:
+        path: "{{ home }}/Projects"
+        state: directory
+
+    - name: Clone frequent projects
+      ansible.builtin.git:
+        repo: "gitea@192.168.1.250:{{ item }}"
+        dest: "{{ home }}/Projects/{{ item }}"
+        clone: yes
+        update: yes
+      loop: ["jared/dotfiles.git"]
+
+    - name: Remove unneeded paths in home directory
+      ansible.builtin.file:
+        path: "{{ home }}/{{ item }}"
+        state: absent
+      loop: ["Desktop", "Documents" ,"Music",  "Public", "Templates"]
+
+    # Source: https://www.reddit.com/r/golang/comments/10psufn/avoid_having_a_go_directory/
+    - name: Change `go` path to be hidden
+      ansible.builtin.command: go env -w GOPATH={{ home }}/.go
+    - name: Check if go path has been moved already
+      ansible.builtin.stat:
+        path: "{{ home }}/go"
+      register: godir
+    - name: Move go directory if it exists
+      ansible.builtin.command:
+        cmd: mv "{{ home }}/go" "{{ home }}/.go"
+      when: godir.stat.exists and godir.stat.isdir
+

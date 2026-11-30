@@ -1,0 +1,112 @@
+---
+- name: Install Claude Code
+  hosts: all
+  become: false
+
+  tasks:
+    - name: Check if Claude Code is already installed
+      ansible.builtin.command: claude --version
+      register: claude_check
+      changed_when: false
+      failed_when: false
+
+    - name: Display current Claude Code version if installed
+      ansible.builtin.debug:
+        msg: "Claude Code is already installed: {{ claude_check.stdout }}"
+      when: claude_check.rc == 0
+
+    # Native installation method (recommended)
+    - name: Install Claude Code using native installer (Linux)
+      when:
+        - claude_check.rc != 0
+      block:
+        - name: Download Claude Code install script
+          ansible.builtin.uri:
+            url: https://claude.ai/install.sh
+            return_content: true
+          register: install_script
+
+        - name: Execute Claude Code install script
+          ansible.builtin.shell: |
+            {{ install_script.content }}
+          args:
+            executable: /bin/bash
+          become_user: "{{ ansible_user }}"
+          become: true
+
+    - name: Add Claude Code to PATH in ~/.bashrc
+      ansible.builtin.lineinfile:
+        path: "{{ user_home }}/.bashrc"
+        line: 'export PATH="$HOME/.local/bin:$PATH"'
+        create: true
+        state: present
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: '0644'
+
+    - name: Ensure .local/bin directory ownership
+      ansible.builtin.file:
+        path: "{{ user_home }}/.local/bin"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+        state: directory
+
+    - name: Source ~/.bashrc
+      ansible.builtin.shell: source {{ user_home }}/.bashrc
+      args:
+        executable: /bin/bash
+
+    - name: Set Claude Code directory
+      ansible.builtin.set_fact:
+        cc_directory: "{{ user_home }}/.claude"
+
+    - name: Ensure Claude Code directories exist
+      ansible.builtin.file:
+        path: "{{ cc_directory }}/{{ item }}"
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: '0755'
+      loop: ["scripts", "skills"]
+
+    - name: Copy Claude assets
+      ansible.builtin.copy:
+        src: ../../development/claude/{{ item }}
+        dest: "{{ cc_directory }}"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: '0755'
+      loop: ["scripts", "settings.json"]
+
+    - name: Clone Claude Skills repository
+      ansible.builtin.git:
+        repo: "https://gitea.jareddyreson.com/mirrors/matt-pocock-claude-skills.git"
+        dest: /tmp/skills
+        version: main
+      delegate_to: localhost
+
+    - name: Find SKILL.md files in selected categories
+      ansible.builtin.find:
+        paths:
+          - /tmp/skills/skills/engineering
+          - /tmp/skills/skills/productivity
+          - /tmp/skills/skills/personal
+          - /tmp/skills/skills/misc
+        patterns: SKILL.md
+        recurse: true
+      register: skill_files
+      delegate_to: localhost
+
+    - name: Compute skill source directories
+      ansible.builtin.set_fact:
+        skill_dirs: "{{ skill_files.files | map(attribute='path') | map('dirname') | list }}"
+
+    - name: Copy skills to ~/.claude/skills
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ cc_directory }}/skills/"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: '0755'
+      loop: "{{ skill_dirs }}"

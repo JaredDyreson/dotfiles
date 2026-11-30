@@ -1,0 +1,133 @@
+- name: Build and install neovim from source
+  hosts: all
+
+  vars:
+    repo_path: "/tmp/neovim"
+
+  tasks:
+    - name: Ensure latest versions of multiple packages are installed
+      ansible.builtin.apt:
+        name:
+          - ninja-build
+          - gettext
+          - cmake
+          - curl
+          - build-essential
+          - git
+          # node + npm: required by Mason to install npm-based LSP servers
+          # (e.g. jsonls / vscode-json-languageserver).
+          - nodejs
+          - npm
+          # go: required by Mason to build go-based LSP servers (gopls).
+          - golang-go
+        state: latest
+        update_cache: true
+      become: true
+
+    - name: Get latest neovim release tag
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/neovim/neovim/releases/latest
+        return_content: true
+      register: nvim_release
+
+    - name: Set target neovim version from latest release
+      ansible.builtin.set_fact:
+        nvim_version: "{{ nvim_release.json.tag_name }}"
+
+    - name: Get installed neovim version
+      ansible.builtin.command: nvim --version
+      register: installed_nvim
+      failed_when: false
+      changed_when: false
+
+    - name: Set installed neovim version fact
+      ansible.builtin.set_fact:
+        installed_nvim_version: >-
+          {{ installed_nvim.stdout | regex_search('NVIM v([\d.]+)', '\1') | first
+             if installed_nvim.rc == 0
+             else '0.0.0' }}
+
+    - name: Set target neovim version fact
+      ansible.builtin.set_fact:
+        target_nvim_version: "{{ nvim_version | regex_replace('^v', '') }}"
+
+    - name: Show version comparison
+      ansible.builtin.debug:
+        msg: "Installed: {{ installed_nvim_version }} | Target: {{ target_nvim_version }}"
+
+    - name: Clone or update neovim repository
+      ansible.builtin.git:
+        repo: 'https://github.com/neovim/neovim.git'
+        dest: "{{ repo_path }}"
+        version: "{{ nvim_version }}"
+        update: true
+        clone: true
+        force: true
+      when: installed_nvim_version != target_nvim_version
+
+    - name: Build neovim
+      ansible.builtin.shell: |
+        cd "{{ repo_path }}"
+        make distclean
+        make CMAKE_BUILD_TYPE=RelWithDebInfo
+      when: installed_nvim_version != target_nvim_version
+
+    - name: Install neovim
+      become: true
+      ansible.builtin.shell: |
+        cd "{{ repo_path }}"
+        make install
+      when: installed_nvim_version != target_nvim_version
+
+    - name: Ensure .local/share/nvim directory ownership
+      ansible.builtin.file:
+        path: "{{ user_home }}/.local/share/nvim"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+        state: directory
+
+    - name: Ensure .config directory exists
+      ansible.builtin.file:
+        path: "{{ user_home }}/.config"
+        state: directory
+        mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+
+    - name: Clone or update neovim config repository
+      ansible.builtin.git:
+        repo: 'https://gitea.jareddyreson.com/jared/config.nvim'
+        dest: "{{ user_home }}/.config/nvim"
+        version: HEAD
+        update: true
+        clone: true
+        force: false
+
+    - name: Check if tree-sitter CLI is installed
+      ansible.builtin.command: which tree-sitter
+      register: tree_sitter_check
+      failed_when: false
+      changed_when: false
+
+    - name: Get latest tree-sitter release info
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/tree-sitter/tree-sitter/releases/latest
+        return_content: true
+      register: tree_sitter_release
+      when: tree_sitter_check.rc != 0
+
+    - name: Download tree-sitter CLI binary
+      ansible.builtin.get_url:
+        url: "https://github.com/tree-sitter/tree-sitter/releases/download/{{ tree_sitter_release.json.tag_name }}/tree-sitter-linux-{{ 'x64' if ansible_architecture == 'x86_64' else 'arm64' }}.gz"
+        dest: /tmp/tree-sitter.gz
+        mode: '0644'
+      when: tree_sitter_check.rc != 0
+
+    - name: Install tree-sitter CLI to /usr/local/bin
+      become: true
+      ansible.builtin.shell: |
+        gunzip -f /tmp/tree-sitter.gz
+        install -m 0755 /tmp/tree-sitter /usr/local/bin/tree-sitter
+        rm -f /tmp/tree-sitter
+      when: tree_sitter_check.rc != 0

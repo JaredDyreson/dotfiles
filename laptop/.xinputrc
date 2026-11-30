@@ -1,0 +1,9 @@
+# im-config user override.
+#
+# Disable all input methods so ibus does not autostart under i3.
+# Without this, im-config's "default" mode auto-launches ibus (because the
+# package is installed), which puts an "EN" panel icon in the system tray.
+# We type English only and don't use an IM framework, so start nothing.
+#
+# To re-enable later, set this to "run_im ibus" (or run `im-config`).
+run_im none

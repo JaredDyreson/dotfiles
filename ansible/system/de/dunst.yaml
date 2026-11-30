@@ -1,0 +1,77 @@
+- name: Build and install dunst from source
+  hosts: all
+
+  vars:
+    repo_path: "/tmp/dunst"
+
+  tasks:
+    - name: Install dunst build dependencies
+      ansible.builtin.apt:
+        name:
+          - build-essential
+          - git
+          - libdbus-1-dev
+          - libx11-dev
+          - libxinerama-dev
+          - libxrandr-dev
+          - libxss-dev
+          - libglib2.0-dev
+          - libpango1.0-dev
+          - libgtk-3-dev
+          - libxdg-basedir-dev
+          - libnotify-dev
+          - make
+          - gcc
+        state: present
+        update_cache: yes
+        cache_valid_time: 3600
+      become: true
+
+    - name: Check if dunst repository exists
+      ansible.builtin.stat:
+        path: "{{ repo_path }}"
+      register: dirstatus
+
+    - name: Clone dunst repository
+      ansible.builtin.git:
+        repo: 'https://github.com/dunst-project/dunst.git'
+        dest: "{{ repo_path }}"
+        version: master
+        update: yes
+        clone: yes
+      when: not dirstatus.stat.isdir | default(false)
+
+    - name: Update dunst repository
+      ansible.builtin.git:
+        repo: 'https://github.com/dunst-project/dunst.git'
+        dest: "{{ repo_path }}"
+        version: master
+        update: yes
+      when: dirstatus.stat.isdir | default(false)
+
+    - name: Build dunst
+      ansible.builtin.shell: |
+        cd "{{ repo_path }}"
+        make
+
+    - name: Install dunst
+      ansible.builtin.shell: |
+        cd "{{ repo_path }}"
+        make install
+      become: true
+
+    - name: Create dunst config directory
+      ansible.builtin.file:
+        path: "{{ user_home }}/.config/dunst"
+        state: directory
+        mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+
+    - name: Copy dunst configuration
+      ansible.builtin.copy:
+        src: ../../../laptop/dunst/dunstrc
+        dest: "{{ user_home }}/.config/dunst/dunstrc"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"

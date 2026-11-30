@@ -1,0 +1,143 @@
+- name: Install Rust and cross-compilation toolchains
+  hosts: all
+  vars:
+    rustup_init_url: "https://sh.rustup.rs"
+    rustup_home: "{{ user_home }}/.rustup"
+    cargo_home: "{{ user_home }}/.cargo"
+
+  tasks:
+    - name: Install dependencies for Rust development
+      ansible.builtin.apt:
+        name:
+          - build-essential
+          - curl
+          - gcc
+          - g++
+          - make
+          - pkg-config
+          - libssl-dev
+          - libclang-dev
+          - cmake
+          - libfreetype6-dev
+          - libfontconfig1-dev
+          - libxcb-xfixes0-dev
+          - libxkbcommon-dev
+          - python3
+        state: present
+        update_cache: true
+      become: true
+
+    - name: Check if rustup is already installed
+      ansible.builtin.stat:
+        path: "{{ cargo_home }}/bin/rustup"
+      register: rustup_status
+
+    - name: Download rustup installer
+      ansible.builtin.get_url:
+        url: "{{ rustup_init_url }}"
+        dest: /tmp/rustup-init.sh
+        mode: '0755'
+      when: not rustup_status.stat.exists
+
+    - name: Install rustup
+      ansible.builtin.shell: |
+        /tmp/rustup-init.sh -y --default-toolchain stable --profile default
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+      become_user: "{{ ansible_user }}"
+      become: true
+      when: not rustup_status.stat.exists
+
+    - name: Update rustup and toolchains
+      ansible.builtin.shell: |
+        {{ cargo_home }}/bin/rustup update
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+      become_user: "{{ ansible_user }}"
+      become: true
+      when: rustup_status.stat.exists
+
+    - name: Add aarch64 target for cross-compilation
+      ansible.builtin.shell: |
+        {{ cargo_home }}/bin/rustup target add aarch64-unknown-linux-gnu riscv32imac-unknown-none-elf thumbv6m-none-eabi
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+      become_user: "{{ ansible_user }}"
+      become: true
+
+    - name: Install common Rust components
+      ansible.builtin.shell: |
+        {{ cargo_home }}/bin/rustup component add {{ item }}
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+      become_user: "{{ ansible_user }}"
+      become: true
+      loop:
+        - rustfmt
+        - clippy
+        - rust-analyzer
+      ignore_errors: true
+
+    - name: Display Rust installation information
+      ansible.builtin.shell: |
+        {{ cargo_home }}/bin/rustc --version
+        {{ cargo_home }}/bin/cargo --version
+        {{ cargo_home }}/bin/rustup show
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+      become_user: "{{ ansible_user }}"
+      become: true
+      register: rust_info
+
+    - name: Show Rust installation details
+      ansible.builtin.debug:
+        var: rust_info.stdout_lines
+
+    - name: Install treesitter-cli
+      ansible.builtin.shell: cargo install --locked tree-sitter-cli
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+        PATH: "{{ cargo_home }}/bin:{{ ansible_env.PATH }}"
+      become_user: "{{ ansible_user }}"
+      become: true
+
+    - name: Install cargo-zigbuild
+      ansible.builtin.shell: cargo install --locked cargo-zigbuild
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+        PATH: "{{ cargo_home }}/bin:{{ ansible_env.PATH }}"
+      become_user: "{{ ansible_user }}"
+      become: true
+
+    - name: Ensure cargo directory ownership
+      ansible.builtin.file:
+        path: "{{ cargo_home }}"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+        state: directory
+
+    - name: Ensure rustup directory ownership
+      ansible.builtin.file:
+        path: "{{ rustup_home }}"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+        state: directory
+
+    - name: Add cargo to PATH in bashrc
+      ansible.builtin.lineinfile:
+        path: "{{ user_home }}/.bashrc"
+        line: 'export PATH="$HOME/.cargo/bin:$PATH"'
+        create: true
+        state: present
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: '0644'

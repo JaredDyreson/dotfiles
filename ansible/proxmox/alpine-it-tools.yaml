@@ -1,0 +1,42 @@
+---
+# Bootstrap Python so Ansible modules work on Alpine
+- name: Bootstrap Python on Alpine
+  hosts: alpine_it_tools_lxc
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Install Python for Ansible
+      ansible.builtin.raw: apk add --no-cache python3
+      changed_when: false
+
+- name: Install IT tools on Alpine
+  hosts: alpine_it_tools_lxc
+  become: true
+  tasks:
+    - name: Install network and system tools
+      community.general.apk:
+        name:
+          - curl
+          - wget
+          - bind-tools
+          - nmap
+          - nmap-scripts
+          - tcpdump
+          - netcat-openbsd
+          - traceroute
+          - mtr
+          - iperf3
+          - openssh-client
+          - htop
+          - jq
+          - git
+          - bash
+          - python3
+          - py3-pip
+          - rsync
+          - socat
+          - iproute2
+          - iputils
+          - openssl
+        state: present
+        update_cache: true

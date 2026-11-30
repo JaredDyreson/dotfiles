@@ -1,0 +1,93 @@
+---
+- name: Install Alacritty from source (latest GitHub release)
+  hosts: all
+  become: yes
+
+  vars:
+    repo_path: /tmp/alacritty
+    rustup_home: "{{ user_home }}/.rustup"
+    cargo_home: "{{ user_home }}/.cargo"
+
+  tasks:
+    # Alacritty ships no prebuilt Linux binaries in its GitHub releases, so the
+    # latest release tag is checked out and built from source with cargo. The
+    # build dependencies (cmake, pkg-config, libfreetype6-dev, libfontconfig1-dev,
+    # libxcb-xfixes0-dev, libxkbcommon-dev, python3) and cargo itself are provided
+    # by development/rust.yaml, which must run before this playbook.
+    - name: Get latest Alacritty release tag
+      ansible.builtin.uri:
+        url: https://api.github.com/repos/alacritty/alacritty/releases/latest
+        return_content: true
+      register: alacritty_release
+
+    - name: Get installed Alacritty version
+      ansible.builtin.command: alacritty --version
+      register: installed_alacritty
+      failed_when: false
+      changed_when: false
+
+    - name: Set Alacritty version facts
+      ansible.builtin.set_fact:
+        target_alacritty_version: "{{ alacritty_release.json.tag_name | regex_replace('^v', '') }}"
+        installed_alacritty_version: >-
+          {{ installed_alacritty.stdout | regex_search('alacritty ([\d.]+)', '\1') | first
+             if installed_alacritty.rc == 0
+             else '0.0.0' }}
+
+    - name: Show Alacritty version comparison
+      ansible.builtin.debug:
+        msg: "Installed: {{ installed_alacritty_version }} | Target: {{ target_alacritty_version }}"
+
+    - name: Clone Alacritty repository
+      ansible.builtin.git:
+        repo: https://github.com/alacritty/alacritty
+        dest: "{{ repo_path }}"
+        version: "{{ alacritty_release.json.tag_name }}"
+        update: true
+        force: true
+      when: installed_alacritty_version != target_alacritty_version
+
+    - name: Build Alacritty
+      ansible.builtin.command:
+        cmd: cargo build --release
+        chdir: "{{ repo_path }}"
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+        PATH: "{{ cargo_home }}/bin:{{ ansible_env.PATH }}"
+      become_user: "{{ ansible_user }}"
+      when: installed_alacritty_version != target_alacritty_version
+
+    - name: Install Alacritty binary
+      ansible.builtin.copy:
+        src: "{{ repo_path }}/target/release/alacritty"
+        dest: /usr/local/bin/alacritty
+        mode: '0755'
+        remote_src: true
+      when: installed_alacritty_version != target_alacritty_version
+
+    - name: Create Alacritty config directory
+      ansible.builtin.file:
+        path: "{{ user_home }}/.config/alacritty"
+        state: directory
+        mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+    - name: Copy Alacritty configuration (TOML)
+      ansible.builtin.copy:
+        src: ../../../laptop/alacritty/alacritty.toml
+        dest: "{{ user_home }}/.config/alacritty/alacritty.toml"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no
+
+    - name: Set Alacritty font size
+      ansible.builtin.lineinfile:
+        path: "{{ user_home }}/.config/alacritty/alacritty.toml"
+        regexp: '^size = '
+        line: "size = 10.0"
+        state: present
+      become: no

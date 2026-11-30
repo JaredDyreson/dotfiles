@@ -1,0 +1,51 @@
+NOUNS: [list[str]] = [
+    "avalanche", "badger", "basin", "beacon", "bear", "blizzard", "boulder",
+    "bridge", "brook", "canyon", "cascade", "cave", "cedar", "cliff", "cloud",
+    "cobra", "comet", "condor", "coral", "crane", "crater", "creek", "crow",
+    "crystal", "dagger", "delta", "desert", "dingo", "dune", "eagle", "echo",
+    "falcon", "fern", "fjord", "flame", "flint", "forest", "fossil", "fox",
+    "frost", "gale", "garden", "geyser", "glacier", "gorge", "granite", "grove",
+    "harbor", "hawk", "heath", "hedge", "heron", "horizon", "hound", "hurricane",
+    "ibis", "island", "jaguar", "jungle", "kelp", "lagoon", "lark", "lava",
+    "ledge", "leopard", "lightning", "lion", "lynx", "magpie", "mantis", "maple",
+    "marsh", "meadow", "mesa", "meteor", "mist", "moose", "moss", "mountain",
+    "nebula", "needle", "oasis", "ocean", "orca", "osprey", "otter", "panther",
+    "peak", "pebble", "pine", "plateau", "plover", "pond", "puma", "python",
+    "quail", "quartz", "raven", "reef", "ridge", "river", "robin", "rock",
+    "sable", "salmon", "sand", "shadow", "shark", "sierra", "slate", "snow",
+    "sparrow", "sphinx", "spruce", "squall", "stag", "stalactite", "stone",
+    "storm", "stream", "summit", "swan", "swift", "tempest", "thorn", "thunder",
+    "tide", "tiger", "timber", "toad", "torrent", "tundra", "vale", "valley",
+    "vapor", "viper", "volcano", "vulture", "wave", "weasel", "willow", "wolf",
+    "wren", "xenon", "yak", "zenith",
+]
+ADJECTIVES: [list[str]] = [
+    "ancient", "arctic", "ardent", "ashen", "astral", "auburn", "austere",
+    "blazing", "bleak", "blind", "bold", "boundless", "brash", "brazen",
+    "brisk", "broad", "broken", "burning", "calm", "carved", "chilled",
+    "cinder", "clear", "cold", "colossal", "copper", "cosmic", "crimson",
+    "crippled", "crumbling", "dark", "dawn", "dead", "deep", "dense", "dim",
+    "distant", "drifting", "driven", "dusk", "dusty", "dying", "emerald",
+    "endless", "errant", "eternal", "fading", "fallen", "fierce", "fierce",
+    "flaming", "fleeting", "flint", "foggy", "forbidding", "forlorn", "frozen",
+    "gaunt", "gilded", "glacial", "glaring", "glowing", "gnarled", "golden",
+    "grave", "grim", "grizzled", "hallowed", "harsh", "haunted", "hazy",
+    "hidden", "hollow", "howling", "humid", "hungry", "hushed", "icy",
+    "idle", "immense", "iron", "jagged", "jade", "keen", "leaden", "lofty",
+    "lone", "lost", "low", "lunar", "lurking", "mighty", "misty", "muted",
+    "narrow", "nether", "noble", "obsidian", "pale", "parched", "peaked",
+    "phantom", "primal", "pure", "quiet", "ragged", "rapid", "raw", "reckless",
+    "red", "rigid", "risen", "roaming", "rough", "rugged", "ruined", "scarlet",
+    "scattered", "scorched", "serene", "sharp", "shattered", "shifting", "silent",
+    "silver", "skeletal", "slate", "sleek", "slow", "smoldering", "soaring",
+    "somber", "stark", "steep", "stern", "still", "stony", "stormy", "stranded",
+    "sunken", "swift", "tangled", "tattered", "thin", "thorned", "tidal",
+    "timber", "tired", "torn", "towering", "twilight", "twisted", "veiled",
+    "vast", "violent", "wandering", "weathered", "wicked", "wild", "windswept",
+    "worn", "wretched",
+]
+
+import random
+
+name = "{}-{}".format(random.choice(ADJECTIVES), random.choice(NOUNS))
+print(name)

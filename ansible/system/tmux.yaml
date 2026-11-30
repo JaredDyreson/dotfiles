@@ -1,0 +1,73 @@
+- name: Build and install tmux from source
+  hosts: all
+  # Reference: https://www.reddit.com/r/neovim/comments/1jlqjt6/neovim_011_trying_to_display_sixel_image_while/
+
+  vars:
+    repo_path: "/tmp/tmux"
+
+  tasks:
+    - name: Install build dependencies
+      ansible.builtin.apt:
+        name:
+          - build-essential
+          - git
+          - libevent-dev
+          - libncurses-dev
+          - bison
+          - pkg-config
+          - automake
+          - autoconf
+        state: present
+        update_cache: yes
+        cache_valid_time: 3600
+      become: true
+
+    - name: Check if tmux repository exists
+      ansible.builtin.stat:
+        path: "{{ repo_path }}"
+      register: dirstatus
+
+    - name: Clone tmux repository
+      ansible.builtin.git:
+        repo: 'https://github.com/tmux/tmux.git'
+        dest: "{{ repo_path }}"
+        version: master
+        update: yes
+        clone: yes
+      when: not dirstatus.stat.isdir | default(false)
+
+    - name: Update tmux repository
+      ansible.builtin.git:
+        repo: 'https://github.com/tmux/tmux.git'
+        dest: "{{ repo_path }}"
+        version: master
+        update: yes
+      when: dirstatus.stat.isdir | default(false)
+
+    - name: Generate build configuration
+      ansible.builtin.shell: |
+        cd "{{ repo_path }}"
+        sh autogen.sh
+        ./configure
+      register: configure_status
+
+    - name: Build tmux
+      ansible.builtin.shell: |
+        cd "{{ repo_path }}"
+        make
+      when: configure_status.rc == 0
+
+    - name: Install tmux
+      ansible.builtin.shell: |
+        cd "{{ repo_path }}"
+        make install
+      become: true
+      when: configure_status.rc == 0
+
+    - name: Copy tmux configuration
+      ansible.builtin.copy:
+        src: ../../laptop/tmux/conf
+        dest: "{{ user_home }}/.tmux.conf"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"

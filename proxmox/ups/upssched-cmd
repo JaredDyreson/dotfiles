@@ -1,0 +1,28 @@
+#!/bin/sh
+case $1 in
+  onbatt)
+    logger -t upssched-cmd "UPS running on battery"
+    ;;
+  shutdowncritical)
+    logger -t upssched-cmd "UPS battery critical, forced shutdown"
+    /usr/sbin/upsmon -c fsd
+    ;;
+  upsgone)
+    logger -t upssched-cmd "UPS unreachable"
+    ;;
+  online)
+    logger -t upssched-cmd "UPS back on line power"
+    ;;
+  commok)
+    logger -t upssched-cmd "UPS communications restored"
+    ;;
+  commbad)
+    logger -t upssched-cmd "UPS communications lost"
+    ;;
+  powerdown)
+    logger -t upssched-cmd "UPS shutdown in progress"
+    ;;
+  *)
+    logger -t upssched-cmd "Unrecognized command: $1"
+    ;;
+esac

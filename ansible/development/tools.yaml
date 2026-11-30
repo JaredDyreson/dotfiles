@@ -1,0 +1,301 @@
+- name: Install command-line tools
+  hosts: all
+
+  tasks:
+    - name: Install tools
+      ansible.builtin.apt:
+        name:
+          - ansible
+          - black
+          - ca-certificates
+          - curl
+          - git
+          - git-lfs
+          - gnupg
+          - htop
+          - jc
+          - jq
+          - python3.12-venv
+          - sqlitebrowser
+          - tree
+          - rsync
+          - zathura
+          - zsh
+        state: latest
+        update_cache: true
+      become: true
+
+    - name: Create directory for apt keyrings
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: '0755'
+      become: true
+
+    #- name: Download GitHub CLI GPG key
+      #ansible.builtin.get_url:
+        #url: https://cli.github.com/packages/githubcli-archive-keyring.gpg
+        #dest: /etc/apt/keyrings/githubcli-archive-keyring.gpg
+        #mode: '0644'
+      #become: true
+
+    #- name: Add GitHub CLI repository using DEB822 format
+      #ansible.builtin.copy:
+        #content: |
+          #Types: deb
+          #URIs: https://cli.github.com/packages
+          #Suites: stable
+          #Components: main
+          #Architectures: amd64 arm64
+          #Signed-By: /etc/apt/keyrings/githubcli-archive-keyring.gpg
+        #dest: /etc/apt/sources.list.d/github-cli.sources
+        #mode: '0644'
+      #become: true
+
+    #- name: Install GitHub CLI
+      #ansible.builtin.apt:
+        #name: gh
+        #state: latest
+        #update_cache: true
+      #become: true
+
+    - name: Download DBeaver GPG key
+      ansible.builtin.get_url:
+        url: https://dbeaver.io/debs/dbeaver.gpg.key
+        dest: /etc/apt/keyrings/dbeaver.asc
+        mode: '0644'
+      become: true
+
+    - name: Add DBeaver repository using DEB822 format
+      ansible.builtin.copy:
+        content: |
+          Types: deb
+          URIs: https://dbeaver.io/debs/dbeaver-ce
+          Suites: /
+          Signed-By: /etc/apt/keyrings/dbeaver.asc
+        dest: /etc/apt/sources.list.d/dbeaver.sources
+        mode: '0644'
+      become: true
+
+    - name: Install DBeaver CE
+      ansible.builtin.apt:
+        name: dbeaver-ce
+        state: latest
+        update_cache: true
+      become: true
+
+    - name: Download Charm GPG key
+      ansible.builtin.get_url:
+        url: https://repo.charm.sh/apt/gpg.key
+        dest: /etc/apt/keyrings/charm.asc
+        mode: '0644'
+      become: true
+
+    - name: Add Charm repository using DEB822 format
+      ansible.builtin.copy:
+        content: |
+          Types: deb
+          URIs: https://repo.charm.sh/apt/
+          Suites: *
+          Components: *
+          Signed-By: /etc/apt/keyrings/charm.asc
+        dest: /etc/apt/sources.list.d/charm.sources
+        mode: '0644'
+      become: true
+
+    - name: Install glow
+      ansible.builtin.apt:
+        name: glow
+        state: latest
+        update_cache: true
+      become: true
+
+    - name: Detect OS distribution
+      ansible.builtin.shell: |
+        . /etc/os-release && echo "$ID"
+      register: os_id
+      changed_when: false
+
+    - name: Download Docker GPG key (Ubuntu)
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: '0644'
+      become: true
+      when: os_id.stdout == "ubuntu" or os_id.stdout == "linuxmint"
+
+    - name: Get Ubuntu codename from os-release
+      ansible.builtin.shell: |
+        . /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}"
+      register: ubuntu_codename
+      changed_when: false
+      when: os_id.stdout == "ubuntu" or os_id.stdout == "linuxmint"
+
+    - name: Add Docker repository using DEB822 format (Ubuntu)
+      ansible.builtin.copy:
+        content: |
+          Types: deb
+          URIs: https://download.docker.com/linux/ubuntu
+          Suites: {{ ubuntu_codename.stdout }}
+          Components: stable
+          Signed-By: /etc/apt/keyrings/docker.asc
+        dest: /etc/apt/sources.list.d/docker.sources
+        mode: '0644'
+      become: true
+      when: os_id.stdout == "ubuntu" or os_id.stdout == "linuxmint"
+
+    - name: Download Docker GPG key (Debian)
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/debian/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: '0644'
+      become: true
+      when: os_id.stdout == "debian"
+
+    - name: Get Debian codename from os-release
+      ansible.builtin.shell: |
+        . /etc/os-release && echo "$VERSION_CODENAME"
+      register: debian_codename
+      changed_when: false
+      when: os_id.stdout == "debian"
+
+    - name: Add Docker repository using DEB822 format (Debian)
+      ansible.builtin.copy:
+        content: |
+          Types: deb
+          URIs: https://download.docker.com/linux/debian
+          Suites: {{ debian_codename.stdout }}
+          Components: stable
+          Signed-By: /etc/apt/keyrings/docker.asc
+        dest: /etc/apt/sources.list.d/docker.sources
+        mode: '0644'
+      become: true
+      when: os_id.stdout == "debian"
+
+    - name: Install Docker and Docker Compose
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: latest
+        update_cache: true
+      become: true
+
+    - name: Add user to docker group
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        groups: docker
+        append: true
+      become: true
+
+    - name: Enable and start Docker service
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+      become: true
+
+    - name: Download HashiCorp GPG key
+      ansible.builtin.get_url:
+        url: https://apt.releases.hashicorp.com/gpg
+        dest: /etc/apt/keyrings/hashicorp.asc
+        mode: '0644'
+      become: true
+
+    #- name: Add HashiCorp repository
+      #ansible.builtin.copy:
+        #content: |
+          #Types: deb
+          #URIs: https://apt.releases.hashicorp.com
+          #Suites: {{ ansible_distribution_release }}
+          #Components: main
+          #Signed-By: /etc/apt/keyrings/hashicorp.asc
+        #dest: /etc/apt/sources.list.d/hashicorp.sources
+        #mode: '0644'
+      #become: true
+
+    #- name: Install Terraform
+      #ansible.builtin.apt:
+        #name: terraform
+        #state: latest
+        #update_cache: true
+      #become: true
+
+    - name: Copy tmux configuration
+      ansible.builtin.copy:
+        src: ../../laptop/tmux/conf
+        dest: "{{ user_home }}/.tmux.conf"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+
+    - name: Check if oh-my-zsh is installed
+      ansible.builtin.stat:
+        path: "{{ user_home }}/.oh-my-zsh"
+      register: ohmyzsh_stat
+
+    - name: Install oh-my-zsh
+      ansible.builtin.shell: |
+        sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+      args:
+        creates: "{{ user_home }}/.oh-my-zsh"
+      become_user: "{{ ansible_user }}"
+      become: true
+      when: not ohmyzsh_stat.stat.exists
+
+    - name: Ensure oh-my-zsh directory ownership
+      ansible.builtin.file:
+        path: "{{ user_home }}/.oh-my-zsh"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+        state: directory
+      become: true
+
+    - name: Install zsh-autosuggestions
+      ansible.builtin.git:
+        repo: https://github.com/zsh-users/zsh-autosuggestions
+        dest: "{{ user_home }}/.oh-my-zsh/custom/plugins/zsh-autosuggestions"
+        version: master
+      become_user: "{{ ansible_user }}"
+      become: true
+
+    - name: Install zsh-syntax-highlighting
+      ansible.builtin.git:
+        repo: https://github.com/zsh-users/zsh-syntax-highlighting
+        dest: "{{ user_home }}/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting"
+        version: master
+      become_user: "{{ ansible_user }}"
+      become: true
+
+    - name: Copy zsh configuration
+      ansible.builtin.copy:
+        src: ../../development/zsh/zshrc
+        dest: "{{ user_home }}/.zshrc"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: true
+
+    - name: Set zsh as default shell
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        shell: /usr/bin/zsh
+        state: present
+      become: true
+
+    - name: Check if SSH key exists
+      ansible.builtin.stat:
+        path: "{{ user_home }}/.ssh/id_ed25519"
+      register: ssh_key_stat
+
+    - name: Generate SSH key
+      ansible.builtin.command:
+        cmd: ssh-keygen -t ed25519 -C "{{ git.email | default(ansible_user) }}" -f {{ user_home }}/.ssh/id_ed25519 -N ""
+      become_user: "{{ ansible_user }}"
+      become: true
+      when: not ssh_key_stat.stat.exists
+

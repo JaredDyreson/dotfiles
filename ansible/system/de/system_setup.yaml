@@ -1,0 +1,46 @@
+---
+- name: System Setup - Install Development Tools and Keyboard Configuration
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Install packages
+      apt:
+        name:
+          - dmenu
+          - flameshot
+          - zathura
+        state: present
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Create X11 xorg.conf.d directory
+      ansible.builtin.file:
+        path: "/etc/X11/xorg.conf.d"
+        state: directory
+        mode: '0755'
+      become: yes
+
+    - name: Deploy X11 keyboard configuration (caps to escape)
+      ansible.builtin.copy:
+        src: ../../../laptop/xorg.conf.d/90-keyboard.conf
+        dest: "/etc/X11/xorg.conf.d/90-keyboard.conf"
+        mode: '0644'
+      become: yes
+
+    - name: Configure /etc/default/keyboard with caps:escape
+      ansible.builtin.lineinfile:
+        path: /etc/default/keyboard
+        regexp: '^XKBOPTIONS='
+        line: 'XKBOPTIONS="caps:escape"'
+        state: present
+      become: yes
+
+    - name: Disable input method autostart (removes ibus "EN" tray icon)
+      ansible.builtin.copy:
+        src: ../../../laptop/.xinputrc
+        dest: "{{ user_home }}/.xinputrc"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: no

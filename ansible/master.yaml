@@ -1,0 +1,86 @@
+---
+# Master playbook to configure development environment
+# Run with: ansible-playbook -i hosts.yaml master.yaml
+
+# System Setup
+# - Installs miscellaneous packages (dmenu, flameshot, zathura)
+# - Configures X11 keyboard (caps to escape)
+- name: System setup
+  import_playbook: system/de/system_setup.yaml
+
+# Display Setup
+# - Installs the LightDM display manager with slick-greeter
+# - Configures greeter appearance (wallpaper, clock)
+# - Deploys monitor layout scripts and HiDPI scaling (xprofile, Firefox wrapper)
+- name: Display setup
+  import_playbook: system/de/display.yaml
+
+# i3 Window Manager
+# - Installs build dependencies for i3 and i3status
+# - Builds i3 and i3status from source (latest release tags)
+# - Deploys i3 and i3status configuration files
+- name: Install i3 window manager
+  import_playbook: system/de/i3.yaml
+
+# Shell and Command-Line Tools
+# - Installs essential tools (git, zsh, jq, dmenu)
+# - Sets up oh-my-zsh with plugins (autosuggestions, syntax-highlighting)
+# - Configures zsh
+# - Installs Discord via snap
+- name: Install command-line tools
+  import_playbook: development/tools.yaml
+
+# Terminal Multiplexer
+# - Builds tmux from source (latest master)
+# - Installs build dependencies (libevent, ncurses)
+- name: Install tmux from source
+  import_playbook: system/tmux.yaml
+
+# Notification Daemon
+# - Builds dunst from source (latest master)
+# - Installs build dependencies (libdbus, libx11, pango)
+# - Configures dunst with sensible defaults
+- name: Install dunst from source
+  import_playbook: system/de/dunst.yaml
+
+# Text Editor
+# - Builds Neovim from source (stable branch)
+# - Installs lazy.nvim plugin manager
+# - Deploys Neovim configuration files
+- name: Install Neovim
+  import_playbook: development/neovim.yaml
+
+# AI Assistant CLI
+# - Installs Claude Code command-line interface
+# - Uses official installer script from claude.ai
+- name: Install Claude Code
+  import_playbook: development/claude_code.yaml
+
+# Rust Development Environment
+# - Installs rustup and stable Rust toolchain
+# - Adds aarch64 cross-compilation target
+# - Installs Rust components (rustfmt, clippy, rust-analyzer)
+# - Installs cargo tools (tree-sitter-cli, cargo-zigbuild)
+# - Configures PATH for cargo binaries
+- name: Install Rust toolchain
+  import_playbook: development/rust.yaml
+
+# Terminal Emulator
+# - Builds Alacritty from source (latest GitHub release tag)
+# - Requires cargo from the Rust toolchain, so runs after rust.yaml
+# - Deploys Alacritty configuration
+- name: Install Alacritty from source
+  import_playbook: system/de/alacritty.yaml
+
+# Zig Compiler
+# - Downloads and installs latest Zig compiler
+# - Creates symlink in /usr/local/bin
+# - Automatically updates to latest version
+- name: Install Zig compiler
+  import_playbook: development/zig.yaml
+
+# Media Applications
+# - Installs VLC media player
+# - Installs Balena Etcher (for creating bootable USB drives)
+- name: Install media applications
+  import_playbook: personal/media.yaml

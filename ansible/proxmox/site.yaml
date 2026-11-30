@@ -1,0 +1,88 @@
+---
+# Orchestrating playbook: creates LXCs via Terraform, configures each container via pct exec.
+#
+# Usage:
+#   ansible-playbook proxmox/site.yaml
+#   ansible-playbook proxmox/site.yaml -e deploy_runners=true -e runner_pat=ghp_...
+#
+# Skip terraform (containers already exist):
+#   ansible-playbook proxmox/site.yaml -e skip_terraform=true
+
+- name: Provision and configure LXC containers
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    proxmox_api_url: "https://192.168.1.253:8006/api2/json"
+    proxmox_token_id: "root@pam!Automation"
+    proxmox_token_secret: "3112f967-8c40-4bb5-ba19-977f7fd1b8bf"
+    proxmox_node: "blueberry"
+    terraform_dir: "{{ playbook_dir }}/../../proxmox/terraform"
+    tools_containers:
+      - { vmid: 200, name: gitea, group: gitea_lxc }
+      - { vmid: 201, name: alpine-it-tools, group: alpine_it_tools_lxc }
+      - { vmid: 202, name: excalidraw, group: excalidraw_lxc }
+  tasks:
+    # -- Terraform apply --
+    - name: Apply Terraform for tools
+      ansible.builtin.command:
+        cmd: terraform apply -auto-approve
+        chdir: "{{ terraform_dir }}/tools"
+      when: not (skip_terraform | default(false) | bool)
+
+    - name: Apply Terraform for work
+      ansible.builtin.command:
+        cmd: terraform apply -auto-approve
+        chdir: "{{ terraform_dir }}/work"
+      when:
+        - deploy_runners | default(false) | bool
+        - not (skip_terraform | default(false) | bool)
+
+    - name: Wait for containers to obtain DHCP leases
+      ansible.builtin.pause:
+        seconds: 15
+      when: not (skip_terraform | default(false) | bool)
+
+    # -- Add tools containers to inventory (via pct exec on PVE host) --
+    - name: Add tools containers to inventory
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: "{{ item.group }}"
+        ansible_connection: community.proxmox.proxmox_pct_remote
+        ansible_host: "192.168.1.253"
+        ansible_user: root
+        proxmox_vmid: "{{ item.vmid }}"
+      loop: "{{ tools_containers }}"
+
+    # -- Add runner containers to inventory --
+    - name: Get runner configuration from Terraform output
+      ansible.builtin.command:
+        cmd: terraform output -json gh_runner_config
+        chdir: "{{ terraform_dir }}/work"
+      register: tf_runner_output
+      when: deploy_runners | default(false) | bool
+
+    - name: Parse runner configuration
+      ansible.builtin.set_fact:
+        runner_config: "{{ tf_runner_output.stdout | from_json }}"
+      when: deploy_runners | default(false) | bool
+
+    - name: Add runner containers to inventory
+      ansible.builtin.add_host:
+        name: "{{ item.value.hostname }}"
+        groups: gh_runners_lxc
+        ansible_connection: community.proxmox.proxmox_pct_remote
+        ansible_host: "192.168.1.253"
+        ansible_user: root
+        proxmox_vmid: "{{ item.value.vmid }}"
+        runner_scope: "{{ item.value.runner_scope }}"
+        runner_owner: "{{ item.value.runner_owner }}"
+        runner_repo: "{{ item.value.runner_repo }}"
+      loop: "{{ runner_config | dict2items }}"
+      when: deploy_runners | default(false) | bool
+
+# -- Configure each container --
+- import_playbook: alpine-it-tools.yaml
+- import_playbook: gitea.yaml
+- import_playbook: excalidraw.yaml
+- import_playbook: gh-runners.yaml

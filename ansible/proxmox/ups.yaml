@@ -1,0 +1,263 @@
+---
+# NOTE: this is untested code from CLAUDE. Please double check before running!
+# NUT (Network UPS Tools) configuration for the master Proxmox VE server.
+#
+# This playbook configures NUT in "netserver" mode on the PVE host that is
+# directly connected to the UPS via USB. It installs the NUT packages,
+# deploys all configuration files, and enables the relevant services.
+#
+# Usage:
+#   ansible-playbook -i hosts.yaml proxmox/ups.yaml
+#
+# Override credentials at runtime:
+#   ansible-playbook -i hosts.yaml proxmox/ups.yaml \
+#     -e '{"nut": {"admin": {"password": "SECRET"}, "client": {"password": "SECRET"}}}'
+#
+# Notes from source article (kreaweb.be):
+#   - Run `lsusb` and `nut-scanner -U` on the PVE host to identify the UPS
+#     device name and driver before running this playbook.
+#   - The default driver (usbhid-ups) works for most APC and common USB UPS
+#     units. For SNMP-based (networked) UPS devices, install nut-snmp and
+#     change the driver accordingly.
+#   - If the UPS does not support writable battery parameters, use the
+#     override directives in ups.conf (ignorelb, override.battery.runtime.low,
+#     override.battery.charge.low) instead of upsrw.
+#   - USB cable quality matters -- flaky cables cause intermittent
+#     communication loss. Replace the cable and reboot if you see COMMBAD.
+#   - The upssched ONBATT timer is set to 30 seconds to avoid false alarms
+#     from brief power flickers.
+#   - After deployment, verify with: upsc <ups.name>@localhost
+#   - Test a graceful shutdown with: upsmon -c fsd (use with caution).
+#   - To expose a web monitoring UI, set up a separate LXC container with
+#     nut-cgi and nut-client pointed at this server (see article for details).
+
+- name: Configure NUT UPS monitoring on Proxmox master
+  hosts: proxmox_master
+  become: true
+  vars:
+    # UPS device configuration -- update these to match your hardware.
+    # Run `nut-scanner -U` on the host to determine driver and device name.
+    ups:
+      name: "apc"
+      driver: "usbhid-ups"
+      port: "auto"
+      desc: "APC Back-UPS"
+      poll_interval: 15
+      max_retry: 3
+
+    # NUT credentials and monitoring config
+    nut:
+      conf_dir: "/etc/nut"
+      config_src: "{{ playbook_dir }}/../../server/proxmox/ups"
+      admin:
+        user: "upsadmin"
+        password: "changeme_admin"
+      client:
+        user: "upsuser"
+        password: "changeme_user"
+
+    # upsd listener
+    upsd:
+      listen_address: "0.0.0.0"
+      listen_port: 3493
+
+    # upsmon polling
+    monitor:
+      pollfreq: 4
+      pollfreq_alert: 2
+
+    # Battery thresholds (used as overrides if UPS does not support upsrw)
+    battery:
+      runtime_low: 600
+      charge_low: 50
+
+  tasks:
+    - name: Install NUT packages
+      ansible.builtin.apt:
+        name:
+          - nut
+          - nut-server
+          - nut-client
+        state: present
+        update_cache: true
+
+    - name: Deploy nut.conf
+      ansible.builtin.copy:
+        src: "{{ nut.config_src }}/nut.conf"
+        dest: "{{ nut.conf_dir }}/nut.conf"
+        owner: root
+        group: nut
+        mode: "0640"
+      notify:
+        - Restart nut-server
+        - Restart nut-client
+
+    - name: Deploy ups.conf
+      ansible.builtin.copy:
+        content: |
+          pollinterval = {{ ups.poll_interval }}
+          maxretry = {{ ups.max_retry }}
+
+          [{{ ups.name }}]
+          driver = {{ ups.driver }}
+          port = {{ ups.port }}
+          desc = "{{ ups.desc }}"
+          ignorelb
+          override.battery.runtime.low = {{ battery.runtime_low }}
+          override.battery.charge.low = {{ battery.charge_low }}
+        dest: "{{ nut.conf_dir }}/ups.conf"
+        owner: root
+        group: nut
+        mode: "0640"
+      notify:
+        - Restart nut-driver
+        - Restart nut-server
+
+    - name: Deploy upsd.conf
+      ansible.builtin.copy:
+        content: |
+          LISTEN {{ upsd.listen_address }} {{ upsd.listen_port }}
+          LISTEN :: {{ upsd.listen_port }}
+        dest: "{{ nut.conf_dir }}/upsd.conf"
+        owner: root
+        group: nut
+        mode: "0640"
+      notify:
+        - Restart nut-server
+
+    - name: Deploy upsd.users
+      ansible.builtin.copy:
+        content: |
+          [{{ nut.admin.user }}]
+          password = {{ nut.admin.password }}
+          actions = SET
+          actions = FSD
+          instcmds = ALL
+          upsmon master
+
+          [{{ nut.client.user }}]
+          password = {{ nut.client.password }}
+          upsmon slave
+        dest: "{{ nut.conf_dir }}/upsd.users"
+        owner: root
+        group: nut
+        mode: "0640"
+      notify:
+        - Restart nut-server
+
+    - name: Deploy upsmon.conf
+      ansible.builtin.copy:
+        content: |
+          RUN_AS_USER root
+
+          MONITOR {{ ups.name }}@localhost 1 {{ nut.admin.user }} {{ nut.admin.password }} master
+
+          MINSUPPLIES 1
+          SHUTDOWNCMD "/sbin/shutdown -h"
+          NOTIFYCMD /usr/sbin/upssched
+          POLLFREQ {{ monitor.pollfreq }}
+          POLLFREQALERT {{ monitor.pollfreq_alert }}
+          HOSTSYNC 15
+          DEADTIME 24
+          MAXAGE 24
+          POWERDOWNFLAG /etc/killpower
+
+          NOTIFYMSG ONLINE    "UPS %s on line power"
+          NOTIFYMSG ONBATT    "UPS %s on battery"
+          NOTIFYMSG LOWBATT   "UPS %s battery is low"
+          NOTIFYMSG FSD       "UPS %s: forced shutdown in progress"
+          NOTIFYMSG COMMOK    "Communications with UPS %s established"
+          NOTIFYMSG COMMBAD   "Communications with UPS %s lost"
+          NOTIFYMSG SHUTDOWN  "Auto logout and shutdown proceeding"
+          NOTIFYMSG REPLBATT  "UPS %s battery needs replacement"
+          NOTIFYMSG NOCOMM    "UPS %s is unavailable"
+          NOTIFYMSG NOPARENT  "upsmon parent process died"
+
+          NOTIFYFLAG ONLINE   SYSLOG+WALL+EXEC
+          NOTIFYFLAG ONBATT   SYSLOG+WALL+EXEC
+          NOTIFYFLAG LOWBATT  SYSLOG+WALL+EXEC
+          NOTIFYFLAG FSD      SYSLOG+WALL+EXEC
+          NOTIFYFLAG COMMOK   SYSLOG+WALL+EXEC
+          NOTIFYFLAG COMMBAD  SYSLOG+WALL+EXEC
+          NOTIFYFLAG SHUTDOWN SYSLOG+WALL+EXEC
+          NOTIFYFLAG REPLBATT SYSLOG+WALL
+          NOTIFYFLAG NOCOMM   SYSLOG+WALL+EXEC
+          NOTIFYFLAG NOPARENT SYSLOG+WALL
+
+          RBWARNTIME 43200
+          NOCOMMWARNTIME 600
+          FINALDELAY 5
+        dest: "{{ nut.conf_dir }}/upsmon.conf"
+        owner: root
+        group: nut
+        mode: "0640"
+      notify:
+        - Restart nut-monitor
+
+    - name: Deploy upssched.conf
+      ansible.builtin.copy:
+        content: |
+          CMDSCRIPT {{ nut.conf_dir }}/upssched-cmd
+          PIPEFN {{ nut.conf_dir }}/upssched.pipe
+          LOCKFN {{ nut.conf_dir }}/upssched.lock
+
+          AT ONBATT  * START-TIMER onbatt 30
+          AT ONLINE  * CANCEL-TIMER onbatt online
+          AT LOWBATT * EXECUTE onbatt
+          AT COMMBAD * START-TIMER commbad 30
+          AT COMMOK  * CANCEL-TIMER commbad commok
+          AT NOCOMM  * EXECUTE commbad
+          AT SHUTDOWN * EXECUTE powerdown
+        dest: "{{ nut.conf_dir }}/upssched.conf"
+        owner: root
+        group: nut
+        mode: "0640"
+      notify:
+        - Restart nut-monitor
+
+    - name: Deploy upssched-cmd script
+      ansible.builtin.copy:
+        src: "{{ nut.config_src }}/upssched-cmd"
+        dest: "{{ nut.conf_dir }}/upssched-cmd"
+        owner: root
+        group: nut
+        mode: "0750"
+      notify:
+        - Restart nut-monitor
+
+    - name: Enable and start NUT services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - nut-server
+        - nut-client
+        - nut-monitor
+
+  handlers:
+    - name: Restart nut-driver
+      ansible.builtin.command:
+        cmd: upsdrvctl stop
+      changed_when: true
+      notify: Start nut-driver
+
+    - name: Start nut-driver
+      ansible.builtin.command:
+        cmd: upsdrvctl start
+      changed_when: true
+
+    - name: Restart nut-server
+      ansible.builtin.systemd:
+        name: nut-server
+        state: restarted
+
+    - name: Restart nut-client
+      ansible.builtin.systemd:
+        name: nut-client
+        state: restarted
+
+    - name: Restart nut-monitor
+      ansible.builtin.systemd:
+        name: nut-monitor
+        state: restarted

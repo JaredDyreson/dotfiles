@@ -1,0 +1,210 @@
+---
+# Play 1: Provision LXC in Proxmox
+#- name: Provision Gitea Runner LXC in Proxmox
+  #hosts: all
+  #gather_facts: false
+  #vars_files:
+    #- vars/gitea_runner_vars.yaml
+  #tasks:
+    #- name: Install Python dependencies via shell
+      #ansible.builtin.shell: |
+        #pip3 install --break-system-packages proxmoxer requests
+      #args:
+        #executable: /bin/bash
+      #become: true
+      #run_once: true
+
+    #- name: Check if LXC already exists
+      #community.general.proxmox_vm_info:
+        #api_host: "{{ proxmox.host }}"
+        #api_user: "{{ proxmox.user }}"
+        #api_token_id: "{{ proxmox.token_id }}"
+        #api_token_secret: "{{ proxmox.token_secret }}"
+        #node: "{{ proxmox.node }}"
+        #type: lxc
+      #register: lxc_check
+
+    #- name: Debug LXC check result
+      #ansible.builtin.debug:
+        #var: lxc_check
+
+    #- name: Create LXC container
+      #community.general.proxmox:
+        #api_host: "{{ proxmox.host }}"
+        #api_user: "{{ proxmox.user }}"
+        #api_token_id: "{{ proxmox.token_id }}"
+        #api_token_secret: "{{ proxmox.token_secret }}"
+        #node: "{{ proxmox.node }}"
+        #vmid: "{{ lxc.vmid }}"
+        #hostname: "{{ lxc.hostname }}"
+        #ostemplate: "{{ lxc.ostemplate }}"
+        #storage: "{{ lxc.storage }}"
+        #disk: "{{ lxc.disk_size }}"
+        #cores: "{{ lxc.cores }}"
+        #memory: "{{ lxc.memory }}"
+        #swap: "{{ lxc.swap }}"
+        #netif: '{"net0":"name=eth0,bridge={{ lxc.bridge }},ip=dhcp"}'
+        #password: "{{ lxc.password }}"
+        #pubkey: "{{ lookup('file', lookup('env', 'HOME') + '/.ssh/id_ed25519.pub') }}"
+        #unprivileged: true
+        #onboot: true
+        #state: present
+      #when: lxc_check.proxmox_vms | selectattr('vmid', 'equalto', lxc.vmid | int) | list | length == 0
+      #register: lxc_create
+
+    #- name: Start LXC container
+      #community.general.proxmox:
+        #api_host: "{{ proxmox.host }}"
+        #api_user: "{{ proxmox.user }}"
+        #api_token_id: "{{ proxmox.token_id }}"
+        #api_token_secret: "{{ proxmox.token_secret }}"
+        #node: "{{ proxmox.node }}"
+        #vmid: "{{ lxc.vmid }}"
+        #state: started
+
+    #- name: Wait for container to initialize
+      #ansible.builtin.pause:
+        #seconds: 10
+
+# Play 2: Discover IP and add to inventory
+#- name: Discover LXC IP and prepare inventory
+  #hosts: localhost
+  #gather_facts: false
+  #vars_files:
+    #- vars/gitea_runner_vars.yaml
+  #tasks:
+    #- name: Get LXC network information
+      #ansible.builtin.uri:
+        #url: "https://{{ proxmox.host }}:{{ proxmox.port }}/api2/json/nodes/{{ proxmox.node }}/lxc/{{ lxc.vmid }}/interfaces"
+        #method: GET
+        #headers:
+          #Authorization: "PVEAPIToken={{ proxmox.user }}!{{ proxmox.token_id }}={{ proxmox.token_secret }}"
+        #validate_certs: false
+        #return_content: true
+      #register: lxc_network_info
+      #until: lxc_network_info.json.data | selectattr('name', 'equalto', 'eth0') | list | length > 0
+      #retries: 12
+      #delay: 5
+
+    #- name: Extract IP address from network info
+      #ansible.builtin.set_fact:
+        #lxc_ip_address: "{{ (lxc_network_info.json.data | selectattr('name', 'equalto', 'eth0') | first).inet | regex_replace('/.*', '') }}"
+
+    #- name: Display discovered IP address
+      #ansible.builtin.debug:
+        #msg: "LXC IP address: {{ lxc_ip_address }}"
+
+    #- name: Wait for SSH to be available
+      #ansible.builtin.wait_for:
+        #host: "{{ lxc_ip_address }}"
+        #port: 22
+        #state: started
+        #timeout: 120
+
+    #- name: Add LXC to inventory
+      #ansible.builtin.add_host:
+        #name: gitea-runner-lxc
+        #ansible_host: "{{ lxc_ip_address }}"
+        #ansible_user: root
+        #ansible_ssh_common_args: '-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
+        #groups: gitea_runners
+
+# Play 3: Install and configure act_runner
+- name: Install and configure Gitea act_runner
+  hosts: localhost
+  become: true
+  vars_files:
+    - vars/gitea_runner_vars.yaml
+  vars:
+    act_runner_url: "https://dl.gitea.com/act_runner/{{ runner.version }}/act_runner-{{ runner.version }}-linux-amd64"
+  tasks:
+    - name: Wait for connection to be established
+      ansible.builtin.wait_for_connection:
+        timeout: 60
+
+    - name: Create git user
+      ansible.builtin.user:
+        name: "{{ runner.user }}"
+        system: true
+        home: /home/git
+        shell: /bin/bash
+        state: present
+
+    - name: Create runner working directory
+      ansible.builtin.file:
+        path: "{{ runner.workdir }}"
+        state: directory
+        owner: "{{ runner.user }}"
+        group: "{{ runner.group }}"
+        mode: '0755'
+
+    - name: Download act_runner binary
+      ansible.builtin.get_url:
+        url: "{{ act_runner_url }}"
+        dest: /usr/local/bin/act_runner
+        mode: '0755'
+        owner: root
+        group: root
+
+    - name: Copy systemd service file
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../server/systemd/act_runner.service"
+        dest: /etc/systemd/system/act_runner.service
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Check if runner is already registered
+      ansible.builtin.stat:
+        path: "{{ runner.workdir }}/.runner"
+      register: runner_config
+
+    - name: Create runner registration token via Gitea API
+      ansible.builtin.uri:
+        url: "{{ gitea.url }}/api/v1/admin/runners/registration-token"
+        method: POST
+        headers:
+          Authorization: "token {{ gitea.api_token }}"
+          Content-Type: "application/json"
+        body_format: json
+        status_code: 200
+        return_content: true
+        validate_certs: false
+      register: runner_token_response
+      until: runner_token_response.status == 200
+      retries: 3
+      delay: 5
+      delegate_to: localhost
+      when: not runner_config.stat.exists
+
+    - name: Extract registration token
+      ansible.builtin.set_fact:
+        runner_registration_token: "{{ runner_token_response.json.token }}"
+      when: not runner_config.stat.exists
+
+    - name: Register act_runner with Gitea
+      ansible.builtin.command:
+        cmd: >
+          /usr/local/bin/act_runner register
+          --no-interactive
+          --instance {{ gitea.url }}
+          --token 5bVwXrdAfPvPe4lqqSXCiqXxHGmKhVcHFnFmUoa4
+          --name localrunner
+          --labels X86,linux
+        chdir: "{{ runner.workdir }}"
+      become_user: "{{ runner.user }}"
+      when: not runner_config.stat.exists
+
+    - name: Reload systemd daemon
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Enable act_runner service
+      ansible.builtin.systemd:
+        name: act_runner
+        enabled: true
+
+    - name: Start act_runner service
+      ansible.builtin.systemd:
+        name: act_runner
+        state: started

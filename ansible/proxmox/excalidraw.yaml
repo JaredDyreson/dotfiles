@@ -1,0 +1,106 @@
+---
+# Bootstrap Python so Ansible modules work on Alpine
+- name: Bootstrap Python on Alpine
+  hosts: excalidraw_lxc
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Install Python for Ansible
+      ansible.builtin.raw: apk add --no-cache python3
+      changed_when: false
+
+- name: Install and configure Excalidraw
+  hosts: excalidraw_lxc
+  become: true
+  tasks:
+    - name: Install packages
+      community.general.apk:
+        name:
+          - git
+          - nodejs
+          - npm
+          - nginx
+          - curl
+        state: present
+        update_cache: true
+
+    - name: Check if web assets are already built
+      ansible.builtin.stat:
+        path: /var/www/excalidraw/index.html
+      register: excalidraw_built
+
+    - name: Clone excalidraw repository
+      ansible.builtin.git:
+        repo: https://github.com/excalidraw/excalidraw.git
+        dest: /opt/excalidraw
+        depth: 1
+        version: master
+      when: not excalidraw_built.stat.exists
+
+    - name: Install npm dependencies
+      ansible.builtin.command:
+        cmd: npm install
+        chdir: /opt/excalidraw
+      when: not excalidraw_built.stat.exists
+      async: 600
+      poll: 10
+
+    - name: Build excalidraw
+      ansible.builtin.command:
+        cmd: npm run build
+        chdir: /opt/excalidraw
+      when: not excalidraw_built.stat.exists
+      async: 600
+      poll: 10
+
+    - name: Create nginx web root directory
+      ansible.builtin.file:
+        path: /var/www/excalidraw
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Copy built assets to nginx web root
+      ansible.builtin.shell:
+        cmd: cp -r /opt/excalidraw/excalidraw-app/build/. /var/www/excalidraw/
+      when: not excalidraw_built.stat.exists
+
+    - name: Remove node_modules to free space
+      ansible.builtin.file:
+        path: /opt/excalidraw/node_modules
+        state: absent
+      when: not excalidraw_built.stat.exists
+
+    - name: Remove default nginx site
+      ansible.builtin.file:
+        path: /etc/nginx/http.d/default.conf
+        state: absent
+
+    - name: Write nginx excalidraw site config
+      ansible.builtin.copy:
+        content: |
+          server {
+              listen 80;
+              server_name _;
+              root /var/www/excalidraw;
+              index index.html;
+
+              location / {
+                  try_files $uri $uri/ /index.html;
+              }
+          }
+        dest: /etc/nginx/http.d/excalidraw.conf
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Enable nginx on boot
+      ansible.builtin.command:
+        cmd: rc-update add nginx default
+      changed_when: false
+
+    - name: Start nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
