@@ -1,0 +1,18 @@
+name: Ansible playbook test suite
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: default
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check Zig installation
+        run: |
+          docker run --rm -it \
+            -v "$PWD":/ansible -w /ansible/ansible \
+            ansible-test \
+            bash -c "ansible-playbook -i localhost, -c local -e 'ansible_user=root' -e 'user_home=/root' development/zig.yaml"
