@@ -5,8 +5,8 @@
     - name: Verify git variables are defined
       ansible.builtin.assert:
         that:
-          - git.user is defined
-          - git.email is defined
+          - git_user is defined
+          - git_email is defined
         fail_msg: "git.user and git.email must be defined in inventory"
 
     - name: Ensure git is installed
@@ -19,7 +19,7 @@
       community.general.git_config:
         name: user.name
         scope: global
-        value: "{{ git.user }}"
+        value: "{{ git_user }}"
       become: true
       become_user: "{{ ansible_user }}"
 
@@ -27,6 +27,6 @@
       community.general.git_config:
         name: user.email
         scope: global
-        value: "{{ git.email }}"
+        value: "{{ git_email }}"
       become: true
       become_user: "{{ ansible_user }}"
