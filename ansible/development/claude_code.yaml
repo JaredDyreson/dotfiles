@@ -4,6 +4,15 @@
   become: false
 
   tasks:
+    - name: Install developement tools
+      ansible.builtin.apt:
+        name:
+          - curl
+          - git
+        state: present
+        update_cache: true
+      become: true
+
     - name: Check if Claude Code is already installed
       ansible.builtin.command: claude --version
       register: claude_check
@@ -72,12 +81,11 @@
 
     - name: Copy Claude assets
       ansible.builtin.copy:
-        src: ../../development/claude/{{ item }}
-        dest: "{{ cc_directory }}"
+        src: ../configs/cli_tools/claude/
+        dest: "{{ cc_directory }}/"
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"
         mode: '0755'
-      loop: ["scripts", "settings.json"]
 
     - name: Clone Claude Skills repository
       ansible.builtin.git:
