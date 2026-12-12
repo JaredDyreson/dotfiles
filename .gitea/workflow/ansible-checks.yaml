@@ -5,7 +5,7 @@ on:
 
 jobs:
   build:
-    runs-on: default
+    runs-on: global-runner
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
