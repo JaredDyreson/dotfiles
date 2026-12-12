@@ -1,11 +1,8 @@
-name: Hello World CI
+name: Ansible playbook test suite
 
 on:
-  push:
-    branches: [master]
-  pull_request:
-    branches: [master]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: global-runner
@@ -13,11 +10,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Say hello world
-        run: echo "hello world"
-
-      - name: Show build info
+      - name: Check Zig installation
         run: |
-          echo "Repository: ${{ gitea.repository }}"
-          echo "Branch: ${{ gitea.ref_name }}"
-          echo "Commit: ${{ gitea.sha }}"
+          docker run --rm \
+            -v "$PWD":/ansible -w /ansible/ansible \
+            ansible-test \
+            bash -c "ansible-playbook -i localhost, -c local -e 'ansible_user=root' -e 'user_home=/root' development/zig.yaml"
