@@ -51,19 +51,38 @@
         mode: '0755'
       become: true
 
-    - name: Download latest Zig tarball
-      ansible.builtin.get_url:
-        url: "{{ zig_tarball_url }}"
-        dest: "/tmp/zig-latest.tar.xz"
-        mode: '0644'
-      when: not zig_binary.stat.exists or installed_version.stdout != zig_version
+    - name: Extract latest Zig download URL
+      ansible.builtin.set_fact:
+        zig_tarball_url: "{{ zig_index.json.master['x86_64-linux'].tarball }}"
+        zig_tarball_sha256: "{{ zig_index.json.master['x86_64-linux'].shasum }}"
+        zig_version: "{{ zig_index.json.master.version }}"
 
-    #- name: Remove old Zig installation
-    #  ansible.builtin.file:
-    #    path: "{{ zig_install_dir }}"
-    #    state: absent
-    #  become: true
-    #  when: not zig_binary.stat.exists or installed_version.stdout != zig_version
+    - name: Fetch Zig community mirror list
+      ansible.builtin.uri:
+        url: https://ziglang.org/download/community-mirrors.txt
+        return_content: true
+      register: zig_mirrors_raw
+
+    - name: Build shuffled mirror list
+      ansible.builtin.set_fact:
+        zig_mirrors: "{{ zig_mirrors_raw.content.splitlines() | map('trim') | select | list | shuffle }}"
+
+    - name: Download Zig tarball (mirrors first, ziglang.org last)
+      ansible.builtin.shell: |
+        set -u
+        tarball="{{ zig_tarball_url | basename }}"
+        for m in {{ zig_mirrors | join(' ') }} {{ zig_tarball_url | dirname }}; do
+          echo "Trying $m"
+          if curl -fsSL --connect-timeout 10 --speed-limit 50000 --speed-time 30 \
+               -o /tmp/zig-latest.tar.xz "$m/$tarball?source=ansible-zig-install" \
+             && echo "{{ zig_tarball_sha256 }}  /tmp/zig-latest.tar.xz" | sha256sum -c --quiet -; then
+            echo "Downloaded from $m"; exit 0
+          fi
+        done
+        echo "All mirrors failed" >&2; exit 1
+      args:
+        executable: /bin/bash
+      when: not zig_binary.stat.exists or installed_version.stdout != zig_version
 
     - name: Recreate Zig installation directory
       ansible.builtin.file:
