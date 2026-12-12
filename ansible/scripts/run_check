@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+
+__complain() {
+    echo "[ERROR] $1"
+    exit
+}
+
+PLAYBOOK="$1"
+
+[[ ! -f "$PLAYBOOK" ]] && __complain "'$PLAYBOOK' does not exist"
+
+docker run --rm \
+    -v "$PWD":/ansible -w /ansible \
+    ansible-test \
+    bash -c "ansible-playbook -i localhost, -c local -e 'ansible_user=root' -e 'user_home=/root' $PLAYBOOK"
