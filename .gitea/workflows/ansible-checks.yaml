@@ -14,6 +14,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Check Git username and email setting
+        run: |
+          bash scripts/run_check "development/git_config.yaml"
+
       - name: Check Rust installation
         run: |
           bash scripts/run_check "development/rust.yaml"

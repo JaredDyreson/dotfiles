@@ -12,4 +12,4 @@ PLAYBOOK="$1"
 docker run --rm \
     -v "$PWD":/ansible -w /ansible \
     ansible-test \
-    bash -c "ansible-playbook -i localhost, -c local -e 'ansible_user=root' -e 'user_home=/root' $PLAYBOOK"
+    bash -c "ansible-playbook -i localhost, -c local -e 'ansible_user=root' -e 'user_home=/root' -e 'git_user=jared' -e 'git_email=jared.dyreson@gmail.com' $PLAYBOOK"
