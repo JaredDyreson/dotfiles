@@ -1,0 +1,10 @@
+---
+all:
+  hosts:
+    remote:
+      ansible_host: 192.168.1.4
+  vars:
+    ansible_user: jared
+    ansible_become_password: "{{ lookup('env', 'BECOME_PASSWORD') }}"
+    ansible_host_key_checking: false
+    ansible_ssh_common_args: "-o UserKnownHostsFile=/dev/null"

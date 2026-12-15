@@ -1,15 +1,71 @@
-#!/usr/bin/env bash
+#!/usr/bin/env python3
+"""Run an Ansible playbook against localhost inside the ansible-test container."""
 
-__complain() {
-    echo "[ERROR] $1"
-    exit
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+IMAGE = "ansible-test"
+EXTRA_VARS = {
+    "ansible_user": "root",
+    "user_home": "/root",
+    "git_user": "jared",
+    "git_email": "jared.dyreson@gmail.com",
 }
 
-PLAYBOOK="$1"
 
-[[ ! -f "$PLAYBOOK" ]] && __complain "'$PLAYBOOK' does not exist"
+def complain(message: str) -> None:
+    print(f"[ERROR] {message}", file=sys.stderr)
+    sys.exit(1)
 
-docker run --rm \
-    -v "$PWD":/ansible -w /ansible \
-    ansible-test \
-    bash -c "ansible-playbook -i localhost, -c local -e 'ansible_user=root' -e 'user_home=/root' -e 'git_user=jared' -e 'git_email=jared.dyreson@gmail.com' $PLAYBOOK"
+
+def resolve_mount(spec: str) -> str:
+    """Turn HOST:CONTAINER[:OPTS] into a docker -v spec with an absolute host path.
+
+    Host paths (anything starting with '/', '.' or '~') are expanded and must exist;
+    anything else is passed through as a named Docker volume.
+    """
+    host, sep, rest = spec.partition(":")
+    if not sep or not host or not rest:
+        complain(f"--mount '{spec}' must look like HOST:CONTAINER[:ro]")
+    if host.startswith(("/", ".", "~")):
+        path = Path(host).expanduser().resolve()
+        if not path.exists():
+            complain(f"--mount host path '{path}' does not exist")
+        host = str(path)
+    return f"{host}:{rest}"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-p", "--playbook", required=True, help="path to the playbook, relative to the current directory")
+    parser.add_argument(
+        "-m", "--mount", action="append", default=[], metavar="HOST:CONTAINER[:ro]",
+        help="extra volume to mount into the container (repeatable), e.g. ~/.cache:/root/.cache",
+    )
+    args = parser.parse_args()
+
+    if not Path(args.playbook).is_file():
+        complain(f"'{args.playbook}' does not exist")
+
+    command = [
+        "docker", "run", "--rm",
+        "-v", f"{os.getcwd()}:/ansible", "-w", "/ansible",
+    ]
+    for spec in args.mount:
+        command += ["-v", resolve_mount(spec)]
+    command += [
+        IMAGE,
+        "ansible-playbook", "-i", "localhost,", "-c", "local",
+    ]
+    for key, value in EXTRA_VARS.items():
+        command += ["-e", f"{key}={value}"]
+    command.append(args.playbook)
+
+    return subprocess.run(command).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

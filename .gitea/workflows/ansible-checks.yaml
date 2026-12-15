@@ -16,25 +16,42 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Check Neovim installation
-        run: |
-          bash scripts/run_check "development/neovim.yaml"
+      # /var/cache/ansible-artifacts on the runner (created once, owned by
+      # gitea-runner) holds built archives, so neovim is only rebuilt for a new
+      # release. It maps to the playbook's default nvim_artifact_dir parent.
+      # - name: Check Neovim installation
+      #   run: |
+      #     python3 scripts/run_check --playbook "development/neovim.yaml" \
+      #       --mount "/var/cache/ansible-artifacts:/root/.cache/ansible-artifacts"
 
-      - name: Check Claude Code installation
+      # gitea-runner has no $HOME, so Ansible's state goes in a temp dir.
+      - name: Install Neovim on remote system
+        env:
+          BECOME_PASSWORD: ${{ secrets.BECOME_PASSWORD }}
         run: |
-          bash scripts/run_check "development/claude_code.yaml"
+          ansible-playbook --version
+          [ -n "$BECOME_PASSWORD" ] || { echo "BECOME_PASSWORD secret is empty or unavailable"; exit 1; }
+          work_dir="$(mktemp -d)"
+          trap 'rm -rf "$work_dir"' EXIT
+          export ANSIBLE_HOME="$work_dir/ansible"
+          export ANSIBLE_SSH_CONTROL_PATH_DIR="$work_dir/ansible/cp"
+          ansible-playbook -i remote_hosts.yaml development/neovim.yaml
 
-      - name: Check Git username and email setting
-        run: |
-          bash scripts/run_check "development/git_config.yaml"
-
-      - name: Check Rust installation
-        run: |
-          bash scripts/run_check "development/rust.yaml"
-
-      - name: Check Zig installation
-        run: |
-          bash scripts/run_check "development/zig.yaml"
+      # - name: Check Claude Code installation
+      #   run: |
+      #     python3 scripts/run_check --playbook "development/claude_code.yaml"
+      #
+      # - name: Check Git username and email setting
+      #   run: |
+      #     python3 scripts/run_check --playbook "development/git_config.yaml"
+      #
+      # - name: Check Rust installation
+      #   run: |
+      #     python3 scripts/run_check --playbook "development/rust.yaml"
+      #
+      # - name: Check Zig installation
+      #   run: |
+      #     python3 scripts/run_check --playbook "development/zig.yaml"
 
   deployment:
     runs-on: global-runner

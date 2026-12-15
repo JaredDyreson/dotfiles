@@ -3,27 +3,12 @@
 
   vars:
     repo_path: "/tmp/neovim"
+    # Where built neovim archives are kept between runs. Override with
+    # -e nvim_artifact_dir=... to point at a persistent/cached directory.
+    nvim_artifact_dir: "{{ user_home }}/.cache/ansible-artifacts/neovim"
+    nvim_staging_path: "/tmp/neovim-staging"
 
   tasks:
-    - name: Ensure latest versions of multiple packages are installed
-      ansible.builtin.apt:
-        name:
-          - ninja-build
-          - gettext
-          - cmake
-          - curl
-          - build-essential
-          - git
-          # node + npm: required by Mason to install npm-based LSP servers
-          # (e.g. jsonls / vscode-json-languageserver).
-          - nodejs
-          - npm
-          # go: required by Mason to build go-based LSP servers (gopls).
-          - golang-go
-        state: latest
-        update_cache: true
-      become: true
-
     - name: Get latest neovim release tag
       ansible.builtin.uri:
         url: https://api.github.com/repos/neovim/neovim/releases/latest
@@ -55,6 +40,52 @@
       ansible.builtin.debug:
         msg: "Installed: {{ installed_nvim_version }} | Target: {{ target_nvim_version }}"
 
+    - name: Set neovim artifact path
+      ansible.builtin.set_fact:
+        nvim_artifact: "{{ nvim_artifact_dir }}/nvim-{{ target_nvim_version }}-{{ ansible_facts['architecture'] }}.tar.gz"
+
+    - name: Check for cached neovim artifact
+      ansible.builtin.stat:
+        path: "{{ nvim_artifact }}"
+      register: nvim_artifact_stat
+
+    - name: Decide whether neovim needs installing and/or building
+      ansible.builtin.set_fact:
+        nvim_needs_install: "{{ installed_nvim_version != target_nvim_version }}"
+        nvim_needs_build: "{{ installed_nvim_version != target_nvim_version and not nvim_artifact_stat.stat.exists }}"
+
+    - name: Show artifact status
+      ansible.builtin.debug:
+        msg: >-
+          Artifact {{ nvim_artifact }}
+          {{ 'found, skipping build' if nvim_artifact_stat.stat.exists else 'missing' }}
+
+    - name: Ensure runtime packages are installed
+      ansible.builtin.apt:
+        name:
+          - curl
+          - git
+          # node + npm: required by Mason to install npm-based LSP servers
+          # (e.g. jsonls / vscode-json-languageserver).
+          - nodejs
+          - npm
+          # go: required by Mason to build go-based LSP servers (gopls).
+          - golang-go
+        state: latest
+        update_cache: true
+      become: true
+
+    - name: Ensure neovim build dependencies are installed
+      ansible.builtin.apt:
+        name:
+          - ninja-build
+          - gettext
+          - cmake
+          - build-essential
+        state: latest
+      become: true
+      when: nvim_needs_build
+
     - name: Clone or update neovim repository
       ansible.builtin.git:
         repo: 'https://github.com/neovim/neovim.git'
@@ -63,21 +94,59 @@
         update: true
         clone: true
         force: true
-      when: installed_nvim_version != target_nvim_version
+      when: nvim_needs_build
 
     - name: Build neovim
       ansible.builtin.shell: |
         cd "{{ repo_path }}"
         make distclean
         make CMAKE_BUILD_TYPE=RelWithDebInfo
-      when: installed_nvim_version != target_nvim_version
+      when: nvim_needs_build
 
-    - name: Install neovim
-      become: true
+    - name: Clear neovim staging directory
+      ansible.builtin.file:
+        path: "{{ nvim_staging_path }}"
+        state: absent
+      when: nvim_needs_build
+
+    - name: Stage neovim install
       ansible.builtin.shell: |
         cd "{{ repo_path }}"
-        make install
-      when: installed_nvim_version != target_nvim_version
+        make install DESTDIR="{{ nvim_staging_path }}"
+      when: nvim_needs_build
+
+    - name: Ensure neovim artifact directory exists
+      ansible.builtin.file:
+        path: "{{ nvim_artifact_dir }}"
+        state: directory
+        mode: '0755'
+      when: nvim_needs_build
+
+    # Owner is forced to root so extracting into / never hands system
+    # directories to the building user; written to a temp file and moved
+    # so an interrupted run never leaves a partial artifact behind.
+    - name: Package neovim build into artifact directory
+      ansible.builtin.shell: |
+        tar --owner=0 --group=0 --numeric-owner \
+            -czf "{{ nvim_artifact }}.tmp" -C "{{ nvim_staging_path }}" usr
+        mv "{{ nvim_artifact }}.tmp" "{{ nvim_artifact }}"
+      when: nvim_needs_build
+
+    - name: Remove neovim staging directory
+      ansible.builtin.file:
+        path: "{{ nvim_staging_path }}"
+        state: absent
+      when: nvim_needs_build
+
+    - name: Install neovim from artifact
+      become: true
+      ansible.builtin.unarchive:
+        src: "{{ nvim_artifact }}"
+        dest: /
+        remote_src: true
+        extra_opts:
+          - --no-overwrite-dir
+      when: nvim_needs_install
 
     - name: Ensure .local/share/nvim directory ownership
       ansible.builtin.file:
