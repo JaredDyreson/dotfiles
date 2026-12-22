@@ -38,7 +38,6 @@
         create: yes
         mode: '0644'
       become: yes
-      notify: Restart LightDM
 
     - name: Configure slick greeter background
       ansible.builtin.ini_file:
@@ -49,7 +48,6 @@
         create: yes
         mode: '0644'
       become: yes
-      notify: Restart LightDM
 
     - name: Configure slick greeter to show clock
       ansible.builtin.ini_file:
@@ -60,7 +58,6 @@
         create: yes
         mode: '0644'
       become: yes
-      notify: Restart LightDM
 
     - name: Configure slick greeter clock format
       ansible.builtin.ini_file:
@@ -71,7 +68,6 @@
         create: yes
         mode: '0644'
       become: yes
-      notify: Restart LightDM
 
     - name: Configure slick greeter to draw user backgrounds
       ansible.builtin.ini_file:
@@ -82,7 +78,6 @@
         create: yes
         mode: '0644'
       become: yes
-      notify: Restart LightDM
 
     - name: Create screenlayout directory
       ansible.builtin.file:
@@ -132,10 +127,3 @@
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"
       become: no
-
-  handlers:
-    - name: Restart LightDM
-      ansible.builtin.systemd:
-        name: lightdm
-        state: restarted
-      become: yes

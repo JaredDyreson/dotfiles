@@ -50,3 +50,14 @@
 
 - name: Install media applications
   import_playbook: system/de/media.yaml
+
+# Must stay last. The reboot module refuses to run over a local connection, so
+# schedule it instead; the delay lets the play finish (cancel: sudo shutdown -c)
+- name: Reboot to apply changes
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Schedule reboot in one minute
+      ansible.builtin.command: shutdown -r +1
+      changed_when: true

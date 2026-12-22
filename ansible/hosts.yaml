@@ -1,5 +1,7 @@
 ---
 all:
+  hosts:
+    localhost:
+      ansible_connection: local
   vars:
     ansible_user: jared
-    ansible_host: localhost
