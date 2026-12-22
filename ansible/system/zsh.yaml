@@ -1,0 +1,68 @@
+- name: Install and configure zsh
+  hosts: all
+
+  tasks:
+    - name: Install dependencies
+      ansible.builtin.apt:
+        name:
+          - curl
+          - git
+          - zsh
+        state: present
+        update_cache: true
+      become: true
+
+    - name: Check if oh-my-zsh is installed
+      ansible.builtin.stat:
+        path: "{{ user_home }}/.oh-my-zsh"
+      register: ohmyzsh_stat
+
+    - name: Install oh-my-zsh
+      ansible.builtin.shell: |
+        sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+      args:
+        creates: "{{ user_home }}/.oh-my-zsh"
+      become_user: "{{ ansible_user }}"
+      become: true
+      when: not ohmyzsh_stat.stat.exists
+
+    - name: Ensure oh-my-zsh directory ownership
+      ansible.builtin.file:
+        path: "{{ user_home }}/.oh-my-zsh"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+        state: directory
+      become: true
+
+    - name: Install zsh-autosuggestions
+      ansible.builtin.git:
+        repo: https://github.com/zsh-users/zsh-autosuggestions
+        dest: "{{ user_home }}/.oh-my-zsh/custom/plugins/zsh-autosuggestions"
+        version: master
+      become_user: "{{ ansible_user }}"
+      become: true
+
+    - name: Install zsh-syntax-highlighting
+      ansible.builtin.git:
+        repo: https://github.com/zsh-users/zsh-syntax-highlighting
+        dest: "{{ user_home }}/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting"
+        version: master
+      become_user: "{{ ansible_user }}"
+      become: true
+
+    - name: Copy zsh configuration
+      ansible.builtin.copy:
+        src: ../configs/cli_tools/zsh/zshrc
+        dest: "{{ user_home }}/.zshrc"
+        mode: '0644'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: true
+
+    - name: Set zsh as default shell
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        shell: /usr/bin/zsh
+        state: present
+      become: true

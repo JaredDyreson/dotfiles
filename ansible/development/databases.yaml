@@ -1,0 +1,44 @@
+- name: Install database tools
+  hosts: all
+
+  tasks:
+    - name: Install SQLite browser
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - sqlitebrowser
+        state: latest
+        update_cache: true
+      become: true
+
+    - name: Create directory for apt keyrings
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: '0755'
+      become: true
+
+    - name: Download DBeaver GPG key
+      ansible.builtin.get_url:
+        url: https://dbeaver.io/debs/dbeaver.gpg.key
+        dest: /etc/apt/keyrings/dbeaver.asc
+        mode: '0644'
+      become: true
+
+    - name: Add DBeaver repository using DEB822 format
+      ansible.builtin.copy:
+        content: |
+          Types: deb
+          URIs: https://dbeaver.io/debs/dbeaver-ce
+          Suites: /
+          Signed-By: /etc/apt/keyrings/dbeaver.asc
+        dest: /etc/apt/sources.list.d/dbeaver.sources
+        mode: '0644'
+      become: true
+
+    - name: Install DBeaver CE
+      ansible.builtin.apt:
+        name: dbeaver-ce
+        state: latest
+        update_cache: true
+      become: true

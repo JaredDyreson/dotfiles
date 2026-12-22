@@ -23,7 +23,7 @@
 
     - name: Deploy X11 keyboard configuration (caps to escape)
       ansible.builtin.copy:
-        src: ../../../laptop/xorg.conf.d/90-keyboard.conf
+        src: ../../../environment/xorg.conf.d/90-keyboard.conf
         dest: "/etc/X11/xorg.conf.d/90-keyboard.conf"
         mode: '0644'
       become: yes
@@ -38,7 +38,7 @@
 
     - name: Disable input method autostart (removes ibus "EN" tray icon)
       ansible.builtin.copy:
-        src: ../../../laptop/.xinputrc
+        src: ../../../environment/.xinputrc
         dest: "{{ user_home }}/.xinputrc"
         mode: '0644'
         owner: "{{ ansible_user }}"

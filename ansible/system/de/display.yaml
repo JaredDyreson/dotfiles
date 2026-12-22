@@ -15,7 +15,7 @@
 
     - name: Copy wallpaper to user directory
       ansible.builtin.copy:
-        src: ../../../laptop/wallpaper/venom_wallpaper.jpg
+        src: ../../../environment/wallpaper/venom_wallpaper.jpg
         dest: "{{ user_home }}/Pictures/wallpaper.jpg"
         mode: '0644'
         owner: "{{ ansible_user }}"
@@ -24,7 +24,7 @@
 
     - name: Copy wallpaper to system directory for LightDM
       ansible.builtin.copy:
-        src: ../../../laptop/wallpaper/venom_wallpaper.jpg
+        src: ../../../environment/wallpaper/venom_wallpaper.jpg
         dest: "/usr/share/backgrounds/wallpaper.jpg"
         mode: '0644'
       become: yes
@@ -95,7 +95,7 @@
 
     - name: Deploy screenlayout scripts
       ansible.builtin.copy:
-        src: "../../../laptop/screenlayout/{{ item }}"
+        src: "../../../environment/screenlayout/{{ item }}"
         dest: "{{ user_home }}/.screenlayout/{{ item }}"
         mode: '0755'
         owner: "{{ ansible_user }}"
@@ -108,7 +108,7 @@
 
     - name: Deploy xprofile for display scaling
       ansible.builtin.copy:
-        src: ../../../laptop/xprofile
+        src: ../../../environment/xprofile
         dest: "{{ user_home }}/.xprofile"
         mode: '0644'
         owner: "{{ ansible_user }}"
@@ -126,7 +126,7 @@
 
     - name: Deploy Firefox wrapper to reduce GDK scaling
       ansible.builtin.copy:
-        src: ../../../laptop/bin/firefox
+        src: ../../../environment/bin/firefox
         dest: "{{ user_home }}/.local/bin/firefox"
         mode: '0755'
         owner: "{{ ansible_user }}"
