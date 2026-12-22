@@ -99,6 +99,26 @@
       become: true
       when: installed_i3_version != target_i3_version
 
+    # Meson installs under /usr/local, which LightDM does not search for sessions
+    - name: Check for i3 session file under /usr/local
+      ansible.builtin.stat:
+        path: /usr/local/share/xsessions/i3.desktop
+      register: i3_local_session
+
+    - name: Check for i3 session file under /usr/share
+      ansible.builtin.stat:
+        path: /usr/share/xsessions/i3.desktop
+      register: i3_system_session
+
+    - name: Link i3 session file where LightDM can find it
+      ansible.builtin.file:
+        src: /usr/local/share/xsessions/i3.desktop
+        dest: /usr/share/xsessions/i3.desktop
+        state: link
+      when:
+        - i3_local_session.stat.exists
+        - not i3_system_session.stat.exists or i3_system_session.stat.islnk
+
     # i3status publishes tags but no GitHub Releases, so releases/latest returns 404
     - name: Get i3status tags, newest version first
       ansible.builtin.command: git ls-remote --tags --refs --sort=-v:refname https://github.com/i3/i3status

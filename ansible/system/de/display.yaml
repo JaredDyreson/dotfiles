@@ -9,9 +9,32 @@
         name:
           - lightdm
           - slick-greeter
+          - xserver-xorg
         state: present
         update_cache: yes
         cache_valid_time: 3600
+
+    # Ubuntu defaults to GDM, which no longer offers X11 sessions such as i3.
+    # Takes effect on the next boot; the running display manager is untouched.
+    - name: Record LightDM as the default display manager in debconf
+      ansible.builtin.debconf:
+        name: lightdm
+        question: shared/default-x-display-manager
+        vtype: select
+        value: lightdm
+
+    - name: Set LightDM as the default display manager
+      ansible.builtin.copy:
+        content: "/usr/sbin/lightdm\n"
+        dest: /etc/X11/default-display-manager
+        mode: '0644'
+
+    - name: Point the display-manager service at LightDM
+      ansible.builtin.file:
+        src: /usr/lib/systemd/system/lightdm.service
+        dest: /etc/systemd/system/display-manager.service
+        state: link
+        force: true
 
     - name: Copy wallpaper to user directory
       ansible.builtin.copy:
