@@ -1,0 +1,106 @@
+- name: Install Docker and Docker Compose
+  hosts: all
+
+  tasks:
+    - name: Install dependencies
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+        state: present
+        update_cache: true
+      become: true
+
+    - name: Create directory for apt keyrings
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: '0755'
+      become: true
+
+    - name: Detect OS distribution
+      ansible.builtin.shell: |
+        . /etc/os-release && echo "$ID"
+      register: os_id
+      changed_when: false
+
+    - name: Download Docker GPG key (Ubuntu)
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: '0644'
+      become: true
+      when: os_id.stdout == "ubuntu" or os_id.stdout == "linuxmint"
+
+    - name: Get Ubuntu codename from os-release
+      ansible.builtin.shell: |
+        . /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}"
+      register: ubuntu_codename
+      changed_when: false
+      when: os_id.stdout == "ubuntu" or os_id.stdout == "linuxmint"
+
+    - name: Add Docker repository using DEB822 format (Ubuntu)
+      ansible.builtin.copy:
+        content: |
+          Types: deb
+          URIs: https://download.docker.com/linux/ubuntu
+          Suites: {{ ubuntu_codename.stdout }}
+          Components: stable
+          Signed-By: /etc/apt/keyrings/docker.asc
+        dest: /etc/apt/sources.list.d/docker.sources
+        mode: '0644'
+      become: true
+      when: os_id.stdout == "ubuntu" or os_id.stdout == "linuxmint"
+
+    - name: Download Docker GPG key (Debian)
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/debian/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: '0644'
+      become: true
+      when: os_id.stdout == "debian"
+
+    - name: Get Debian codename from os-release
+      ansible.builtin.shell: |
+        . /etc/os-release && echo "$VERSION_CODENAME"
+      register: debian_codename
+      changed_when: false
+      when: os_id.stdout == "debian"
+
+    - name: Add Docker repository using DEB822 format (Debian)
+      ansible.builtin.copy:
+        content: |
+          Types: deb
+          URIs: https://download.docker.com/linux/debian
+          Suites: {{ debian_codename.stdout }}
+          Components: stable
+          Signed-By: /etc/apt/keyrings/docker.asc
+        dest: /etc/apt/sources.list.d/docker.sources
+        mode: '0644'
+      become: true
+      when: os_id.stdout == "debian"
+
+    - name: Install Docker and Docker Compose
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: latest
+        update_cache: true
+      become: true
+
+    - name: Add user to docker group
+      ansible.builtin.user:
+        name: "{{ ansible_user }}"
+        groups: docker
+        append: true
+      become: true
+
+    - name: Enable and start Docker service
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+      become: true

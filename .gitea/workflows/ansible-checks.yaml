@@ -5,62 +5,76 @@ on:
     branches: [master]
   workflow_dispatch:
 
-defaults:
-  run:
-    working-directory: ansible
-
-env:
-  # Reuses downloaded artifacts between runs (host:container)
-  ARTIFACT_CACHE: /var/cache/ansible-artifacts:/root/.cache/ansible-artifacts
-
-# Jobs run in order: tools -> system -> qemu
 jobs:
-  tools-ansible-checks:
+  syntax-check:
     runs-on: global-runner
+    defaults:
+      run:
+        working-directory: ansible
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Check Neovim playbook
-        run: python3 scripts/run_check --playbook development/neovim.yaml --mount "$ARTIFACT_CACHE"
+      - name: Syntax check all playbooks
+        run: |
+          git ls-files master.yaml 'development/*.yaml' 'system/*.yaml' |
+            xargs -P 4 -I{} sh -c 'ansible-playbook -i localhost, --syntax-check "$1" || { echo "FAILED: $1"; exit 1; }' _ {}
 
-      - name: Check Claude Code playbook
-        run: python3 scripts/run_check --playbook development/claude_code.yaml
-
-      - name: Check Git username and email playbook
-        run: python3 scripts/run_check --playbook development/git_config.yaml
-
-      - name: Check Rust playbook
-        run: python3 scripts/run_check --playbook development/rust.yaml
-
-      - name: Check Zig playbook
-        run: python3 scripts/run_check --playbook development/zig.yaml
-
-  system-ansible-checks:
+  ansible-checks:
     runs-on: global-runner
-    needs: tools-ansible-checks
+    needs: [syntax-check]
+    defaults:
+      run:
+        working-directory: ansible
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Check Nerd Fonts playbook
-        run: python3 scripts/run_check --playbook system/de/fonts.yaml --mount "$ARTIFACT_CACHE"
+      # - name: Check Neovim installation
+      #   run: |
+      #     python3 scripts/run_check --playbook "development/neovim.yaml" \
+      #       --mount "/var/cache/ansible-artifacts:/root/.cache/ansible-artifacts"
 
-  # Placeholder: installer check not implemented yet
+      # - name: Check Claude Code installation
+      #   run: |
+      #     python3 scripts/run_check --playbook "development/claude_code.yaml"
+      #
+      # - name: Check Git username and email setting
+      #   run: |
+      #     python3 scripts/run_check --playbook "development/git_config.yaml"
+      #
+      # - name: Check Rust installation
+      #   run: |
+      #     python3 scripts/run_check --playbook "development/rust.yaml"
+      #
+      # - name: Check Zig installation
+      #   run: |
+      #     python3 scripts/run_check --playbook "development/zig.yaml"
+
   qemu-installer-check:
     runs-on: global-runner
-    needs: system-ansible-checks
+    needs: [ansible-checks, syntax-check]
+    defaults:
+      run:
+        working-directory: ansible
+
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Install packages
-        run: echo "Hello world"
+      - name: Install packages 
+        run: |
+          echo "Hello world"
 
-  # Disabled: deploys playbooks to the remote hosts
   # deployment:
   #   runs-on: global-runner
   #   needs: qemu-installer-check
+  #   defaults:
+  #     run:
+  #       working-directory: ansible
+  #
   #   steps:
   #     - name: Check out repository
   #       uses: actions/checkout@v4

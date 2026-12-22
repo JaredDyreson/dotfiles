@@ -161,7 +161,7 @@
 
     - name: Copy i3 configuration
       ansible.builtin.copy:
-        src: ../../../laptop/i3/config
+        src: ../../../environment/i3/config
         dest: "{{ user_home }}/.config/i3/config"
         mode: '0644'
         owner: "{{ ansible_user }}"
@@ -170,7 +170,7 @@
 
     - name: Copy i3 scripts
       ansible.builtin.copy:
-        src: ../../../laptop/i3/scripts/
+        src: ../../../environment/i3/scripts/
         dest: "{{ user_home }}/.config/i3/scripts/"
         mode: '0755'
         owner: "{{ ansible_user }}"
@@ -188,7 +188,7 @@
 
     - name: Copy i3status configuration
       ansible.builtin.copy:
-        src: ../../../laptop/i3/i3status.conf
+        src: ../../../environment/i3/i3status.conf
         dest: "{{ user_home }}/.config/i3status/config"
         mode: '0644'
         owner: "{{ ansible_user }}"

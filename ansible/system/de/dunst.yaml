@@ -70,7 +70,7 @@
 
     - name: Copy dunst configuration
       ansible.builtin.copy:
-        src: ../../../laptop/dunst/dunstrc
+        src: ../../../environment/dunst/dunstrc
         dest: "{{ user_home }}/.config/dunst/dunstrc"
         mode: '0644'
         owner: "{{ ansible_user }}"

@@ -1,0 +1,23 @@
+- name: Install command-line tools
+  hosts: all
+
+  tasks:
+    - name: Install tools
+      ansible.builtin.apt:
+        name:
+          - ansible
+          - black
+          - ca-certificates
+          - curl
+          - git
+          - git-lfs
+          - gnupg
+          - htop
+          - jc
+          - jq
+          - python3.12-venv
+          - tree
+          - rsync
+        state: latest
+        update_cache: true
+      become: true
