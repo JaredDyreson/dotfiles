@@ -5,75 +5,74 @@ on:
     branches: [master]
   workflow_dispatch:
 
-jobs:
-  ansible-checks:
-    runs-on: global-runner
-    defaults:
-      run:
-        working-directory: ansible
+defaults:
+  run:
+    working-directory: ansible
 
+env:
+  # Reuses downloaded artifacts between runs (host:container)
+  ARTIFACT_CACHE: /var/cache/ansible-artifacts:/root/.cache/ansible-artifacts
+
+# Jobs run in order: tools -> system -> qemu
+jobs:
+  tools-ansible-checks:
+    runs-on: global-runner
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      # /var/cache/ansible-artifacts on the runner (created once, owned by
-      # gitea-runner) holds built archives, so neovim is only rebuilt for a new
-      # release. It maps to the playbook's default nvim_artifact_dir parent.
-      # - name: Check Neovim installation
-      #   run: |
-      #     python3 scripts/run_check --playbook "development/neovim.yaml" \
-      #       --mount "/var/cache/ansible-artifacts:/root/.cache/ansible-artifacts"
+      - name: Check Neovim playbook
+        run: python3 scripts/run_check --playbook development/neovim.yaml --mount "$ARTIFACT_CACHE"
 
-      # - name: Check Claude Code installation
-      #   run: |
-      #     python3 scripts/run_check --playbook "development/claude_code.yaml"
-      #
-      # - name: Check Git username and email setting
-      #   run: |
-      #     python3 scripts/run_check --playbook "development/git_config.yaml"
-      #
-      # - name: Check Rust installation
-      #   run: |
-      #     python3 scripts/run_check --playbook "development/rust.yaml"
-      #
-      # - name: Check Zig installation
-      #   run: |
-      #     python3 scripts/run_check --playbook "development/zig.yaml"
+      - name: Check Claude Code playbook
+        run: python3 scripts/run_check --playbook development/claude_code.yaml
 
+      - name: Check Git username and email playbook
+        run: python3 scripts/run_check --playbook development/git_config.yaml
+
+      - name: Check Rust playbook
+        run: python3 scripts/run_check --playbook development/rust.yaml
+
+      - name: Check Zig playbook
+        run: python3 scripts/run_check --playbook development/zig.yaml
+
+  system-ansible-checks:
+    runs-on: global-runner
+    needs: tools-ansible-checks
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check Nerd Fonts playbook
+        run: python3 scripts/run_check --playbook system/de/fonts.yaml --mount "$ARTIFACT_CACHE"
+
+  # Placeholder: installer check not implemented yet
   qemu-installer-check:
     runs-on: global-runner
-    needs: ansible-checks
-    defaults:
-      run:
-        working-directory: ansible
-
+    needs: system-ansible-checks
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Install packages 
-        run: |
-          echo "Hello world"
+      - name: Install packages
+        run: echo "Hello world"
 
-  deployment:
-    runs-on: global-runner
-    needs: qemu-installer-check
-    defaults:
-      run:
-        working-directory: ansible
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Install playbooks on remote system
-        env:
-          BECOME_PASSWORD: ${{ secrets.BECOME_PASSWORD }}
-        run: |
-          ansible-playbook --version
-          [ -n "$BECOME_PASSWORD" ] || { echo "BECOME_PASSWORD secret is empty or unavailable"; exit 1; }
-          work_dir="$(mktemp -d)"
-          trap 'rm -rf "$work_dir"' EXIT
-          export ANSIBLE_HOME="$work_dir/ansible"
-          export ANSIBLE_SSH_CONTROL_PATH_DIR="$work_dir/ansible/cp"
-          ansible-playbook -i remote_hosts.yaml development/neovim.yaml development/claude_code.yaml development/git_config.yaml
+  # Disabled: deploys playbooks to the remote hosts
+  # deployment:
+  #   runs-on: global-runner
+  #   needs: qemu-installer-check
+  #   steps:
+  #     - name: Check out repository
+  #       uses: actions/checkout@v4
+  #
+  #     - name: Install playbooks on remote system
+  #       env:
+  #         BECOME_PASSWORD: ${{ secrets.BECOME_PASSWORD }}
+  #       run: |
+  #         ansible-playbook --version
+  #         [ -n "$BECOME_PASSWORD" ] || { echo "BECOME_PASSWORD secret is empty or unavailable"; exit 1; }
+  #         work_dir="$(mktemp -d)"
+  #         trap 'rm -rf "$work_dir"' EXIT
+  #         export ANSIBLE_HOME="$work_dir/ansible"
+  #         export ANSIBLE_SSH_CONTROL_PATH_DIR="$work_dir/ansible/cp"
+  #         ansible-playbook -i remote_hosts.yaml development/neovim.yaml development/claude_code.yaml development/git_config.yaml
