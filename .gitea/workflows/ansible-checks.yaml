@@ -24,6 +24,11 @@ jobs:
       #     python3 scripts/run_check --playbook "development/neovim.yaml" \
       #       --mount "/var/cache/ansible-artifacts:/root/.cache/ansible-artifacts"
 
+      - name: Check Nerd font installation
+        run: |
+          python3 scripts/run_check --playbook "system/de/fonts.yaml" \
+            --mount "/var/cache/ansible-artifacts:/root/.cache/ansible-artifacts"
+
       # - name: Check Claude Code installation
       #   run: |
       #     python3 scripts/run_check --playbook "development/claude_code.yaml"
@@ -55,25 +60,25 @@ jobs:
         run: |
           echo "Hello world"
 
-  deployment:
-    runs-on: global-runner
-    needs: qemu-installer-check
-    defaults:
-      run:
-        working-directory: ansible
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Install playbooks on remote system
-        env:
-          BECOME_PASSWORD: ${{ secrets.BECOME_PASSWORD }}
-        run: |
-          ansible-playbook --version
-          [ -n "$BECOME_PASSWORD" ] || { echo "BECOME_PASSWORD secret is empty or unavailable"; exit 1; }
-          work_dir="$(mktemp -d)"
-          trap 'rm -rf "$work_dir"' EXIT
-          export ANSIBLE_HOME="$work_dir/ansible"
-          export ANSIBLE_SSH_CONTROL_PATH_DIR="$work_dir/ansible/cp"
-          ansible-playbook -i remote_hosts.yaml development/neovim.yaml development/claude_code.yaml development/git_config.yaml
+  # deployment:
+  #   runs-on: global-runner
+  #   needs: qemu-installer-check
+  #   defaults:
+  #     run:
+  #       working-directory: ansible
+  #
+  #   steps:
+  #     - name: Check out repository
+  #       uses: actions/checkout@v4
+  #
+  #     - name: Install playbooks on remote system
+  #       env:
+  #         BECOME_PASSWORD: ${{ secrets.BECOME_PASSWORD }}
+  #       run: |
+  #         ansible-playbook --version
+  #         [ -n "$BECOME_PASSWORD" ] || { echo "BECOME_PASSWORD secret is empty or unavailable"; exit 1; }
+  #         work_dir="$(mktemp -d)"
+  #         trap 'rm -rf "$work_dir"' EXIT
+  #         export ANSIBLE_HOME="$work_dir/ansible"
+  #         export ANSIBLE_SSH_CONTROL_PATH_DIR="$work_dir/ansible/cp"
+  #         ansible-playbook -i remote_hosts.yaml development/neovim.yaml development/claude_code.yaml development/git_config.yaml

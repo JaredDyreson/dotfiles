@@ -12,6 +12,11 @@
     nerd_fonts_version_file: .nerd-fonts-version
     # Set to true to download again even if the latest release is installed
     nerd_fonts_force: false
+    # True when the play runs inside a container such as Docker or Podman
+    in_container: >-
+      {{ ansible_facts['virtualization_role'] | default('') == 'guest'
+         and ansible_facts['virtualization_type'] | default('')
+         in ['docker', 'podman', 'container', 'containerd', 'lxc'] }}
 
   tasks:
     - name: Install required tools
@@ -87,17 +92,21 @@
     - name: Refresh the font cache now if fonts changed
       ansible.builtin.meta: flush_handlers
 
-    - name: List fonts known to fontconfig
-      ansible.builtin.command: "fc-list : file"
-      register: font_list
-      changed_when: false
+    # The font list check is skipped inside containers (e.g. CI runs in Docker)
+    - name: Check that the fonts are known to fontconfig
+      when: not (in_container | bool)
+      block:
+        - name: List fonts known to fontconfig
+          ansible.builtin.command: "fc-list : file"
+          register: font_list
+          changed_when: false
 
-    - name: Verify that each font is available
-      ansible.builtin.assert:
-        that: (fonts_dir ~ '/' ~ item ~ '/') in font_list.stdout
-        fail_msg: "{{ item }} was not found by fc-list"
-        success_msg: "{{ item }} is installed"
-      loop: "{{ nerd_fonts }}"
+        - name: Verify that each font is available
+          ansible.builtin.assert:
+            that: (fonts_dir ~ '/' ~ item ~ '/') in font_list.stdout
+            fail_msg: "{{ item }} was not found by fc-list"
+            success_msg: "{{ item }} is installed"
+          loop: "{{ nerd_fonts }}"
 
   handlers:
     - name: Refresh font cache
