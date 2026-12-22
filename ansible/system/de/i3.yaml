@@ -46,11 +46,11 @@
         update_cache: yes
         cache_valid_time: 3600
 
-    - name: Get latest i3 release tag
-      ansible.builtin.uri:
-        url: https://api.github.com/repos/i3/i3/releases/latest
-        return_content: true
-      register: i3_release
+    # i3 publishes tags but no GitHub Releases, so releases/latest returns 404
+    - name: Get i3 tags, newest version first
+      ansible.builtin.command: git ls-remote --tags --refs --sort=-v:refname https://github.com/i3/i3
+      register: i3_tags
+      changed_when: false
 
     - name: Get installed i3 version
       ansible.builtin.command: i3 --version
@@ -60,7 +60,8 @@
 
     - name: Set i3 version facts
       ansible.builtin.set_fact:
-        target_i3_version: "{{ i3_release.json.tag_name | regex_replace('^v', '') }}"
+        target_i3_version: >-
+          {{ i3_tags.stdout | regex_search('refs/tags/(\d+(?:\.\d+)+)$', '\1', multiline=True) | first }}
         installed_i3_version: >-
           {{ installed_i3.stdout | regex_search('i3 version ([\d.]+)', '\1') | first
              if installed_i3.rc == 0
@@ -74,7 +75,7 @@
       ansible.builtin.git:
         repo: https://github.com/i3/i3
         dest: /tmp/i3
-        version: "{{ i3_release.json.tag_name }}"
+        version: "{{ target_i3_version }}"
         update: true
         force: true
       when: installed_i3_version != target_i3_version
@@ -98,11 +99,11 @@
       become: true
       when: installed_i3_version != target_i3_version
 
-    - name: Get latest i3status release tag
-      ansible.builtin.uri:
-        url: https://api.github.com/repos/i3/i3status/releases/latest
-        return_content: true
-      register: i3status_release
+    # i3status publishes tags but no GitHub Releases, so releases/latest returns 404
+    - name: Get i3status tags, newest version first
+      ansible.builtin.command: git ls-remote --tags --refs --sort=-v:refname https://github.com/i3/i3status
+      register: i3status_tags
+      changed_when: false
 
     - name: Get installed i3status version
       ansible.builtin.command: i3status --version
@@ -112,7 +113,8 @@
 
     - name: Set i3status version facts
       ansible.builtin.set_fact:
-        target_i3status_version: "{{ i3status_release.json.tag_name | regex_replace('^v', '') }}"
+        target_i3status_version: >-
+          {{ i3status_tags.stdout | regex_search('refs/tags/(\d+(?:\.\d+)+)$', '\1', multiline=True) | first }}
         installed_i3status_version: >-
           {{ installed_i3status.stdout | regex_search('i3status ([\d.]+)', '\1') | first
              if installed_i3status.rc == 0
@@ -126,7 +128,7 @@
       ansible.builtin.git:
         repo: https://github.com/i3/i3status
         dest: /tmp/i3status
-        version: "{{ i3status_release.json.tag_name }}"
+        version: "{{ target_i3status_version }}"
         update: true
         force: true
       when: installed_i3status_version != target_i3status_version
