@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  ansible-checks:
+  syntax-check:
     runs-on: global-runner
     defaults:
       run:
@@ -16,9 +16,22 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      # /var/cache/ansible-artifacts on the runner (created once, owned by
-      # gitea-runner) holds built archives, so neovim is only rebuilt for a new
-      # release. It maps to the playbook's default nvim_artifact_dir parent.
+      - name: Syntax check all playbooks
+        run: |
+          git ls-files master.yaml 'development/*.yaml' 'system/*.yaml' |
+            xargs -P 4 -I{} sh -c 'ansible-playbook -i localhost, --syntax-check "$1" || { echo "FAILED: $1"; exit 1; }' _ {}
+
+  ansible-checks:
+    runs-on: global-runner
+    needs: [syntax-check]
+    defaults:
+      run:
+        working-directory: ansible
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
       # - name: Check Neovim installation
       #   run: |
       #     python3 scripts/run_check --playbook "development/neovim.yaml" \
@@ -42,7 +55,7 @@ jobs:
 
   qemu-installer-check:
     runs-on: global-runner
-    needs: ansible-checks
+    needs: [ansible-checks, syntax-check]
     defaults:
       run:
         working-directory: ansible
@@ -55,25 +68,25 @@ jobs:
         run: |
           echo "Hello world"
 
-  deployment:
-    runs-on: global-runner
-    needs: qemu-installer-check
-    defaults:
-      run:
-        working-directory: ansible
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Install playbooks on remote system
-        env:
-          BECOME_PASSWORD: ${{ secrets.BECOME_PASSWORD }}
-        run: |
-          ansible-playbook --version
-          [ -n "$BECOME_PASSWORD" ] || { echo "BECOME_PASSWORD secret is empty or unavailable"; exit 1; }
-          work_dir="$(mktemp -d)"
-          trap 'rm -rf "$work_dir"' EXIT
-          export ANSIBLE_HOME="$work_dir/ansible"
-          export ANSIBLE_SSH_CONTROL_PATH_DIR="$work_dir/ansible/cp"
-          ansible-playbook -i remote_hosts.yaml development/neovim.yaml development/claude_code.yaml development/git_config.yaml
+  # deployment:
+  #   runs-on: global-runner
+  #   needs: qemu-installer-check
+  #   defaults:
+  #     run:
+  #       working-directory: ansible
+  #
+  #   steps:
+  #     - name: Check out repository
+  #       uses: actions/checkout@v4
+  #
+  #     - name: Install playbooks on remote system
+  #       env:
+  #         BECOME_PASSWORD: ${{ secrets.BECOME_PASSWORD }}
+  #       run: |
+  #         ansible-playbook --version
+  #         [ -n "$BECOME_PASSWORD" ] || { echo "BECOME_PASSWORD secret is empty or unavailable"; exit 1; }
+  #         work_dir="$(mktemp -d)"
+  #         trap 'rm -rf "$work_dir"' EXIT
+  #         export ANSIBLE_HOME="$work_dir/ansible"
+  #         export ANSIBLE_SSH_CONTROL_PATH_DIR="$work_dir/ansible/cp"
+  #         ansible-playbook -i remote_hosts.yaml development/neovim.yaml development/claude_code.yaml development/git_config.yaml

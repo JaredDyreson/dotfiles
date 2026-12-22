@@ -20,9 +20,6 @@
 - name: Install Docker
   import_playbook: development/docker.yaml
 
-- name: Set up HashiCorp repository
-  import_playbook: development/terraform.yaml
-
 - name: Install and configure zsh
   import_playbook: system/zsh.yaml
 
