@@ -15,7 +15,7 @@
           - htop
           - jc
           - jq
-          - python3.12-venv
+          - python3-venv
           - tree
           - rsync
         state: latest
