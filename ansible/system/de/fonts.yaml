@@ -1,0 +1,114 @@
+---
+- name: Install Nerd Fonts
+  hosts: all
+  gather_facts: true
+
+  vars:
+    nerd_fonts:
+      - JetBrainsMono
+    nerd_fonts_repo: ryanoasis/nerd-fonts
+    fonts_dir: "/home/jared/.local/share/fonts"
+    # Each font directory records the release it came from in this file
+    nerd_fonts_version_file: .nerd-fonts-version
+    # Set to true to download again even if the latest release is installed
+    nerd_fonts_force: false
+    # True when the play runs inside a container such as Docker or Podman
+    in_container: >-
+      {{ ansible_facts['virtualization_role'] | default('') == 'guest'
+         and ansible_facts['virtualization_type'] | default('')
+         in ['docker', 'podman', 'container', 'containerd', 'lxc'] }}
+
+  tasks:
+    - name: Install required tools
+      ansible.builtin.apt:
+        name:
+          - unzip
+          - fontconfig
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      become: true
+
+    - name: Look up the latest Nerd Fonts release
+      ansible.builtin.uri:
+        url: "https://api.github.com/repos/{{ nerd_fonts_repo }}/releases/latest"
+        headers:
+          Accept: application/vnd.github+json
+        return_content: true
+      register: nerd_fonts_release
+      run_once: true
+      # Only reads from the API, so it is safe to run in --check too
+      check_mode: false
+
+    - name: Remember the latest release tag
+      ansible.builtin.set_fact:
+        nerd_fonts_latest: "{{ nerd_fonts_release.json.tag_name }}"
+
+    - name: Create font directories
+      ansible.builtin.file:
+        path: "{{ fonts_dir }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ nerd_fonts }}"
+
+    - name: Look for fonts that are already installed
+      ansible.builtin.find:
+        paths: "{{ fonts_dir }}/{{ item }}"
+        patterns: ["*.ttf", "*.otf"]
+      loop: "{{ nerd_fonts }}"
+      register: installed_fonts
+
+    - name: Read the installed release of each font
+      ansible.builtin.slurp:
+        src: "{{ fonts_dir }}/{{ item }}/{{ nerd_fonts_version_file }}"
+      loop: "{{ nerd_fonts }}"
+      register: installed_versions
+      # The file is missing for fonts that were never installed by this play
+      failed_when: false
+
+    - name: Download and extract fonts
+      ansible.builtin.unarchive:
+        src: "https://github.com/{{ nerd_fonts_repo }}/releases/download/{{ nerd_fonts_latest }}/{{ item.item }}.zip"
+        dest: "{{ fonts_dir }}/{{ item.item }}"
+        remote_src: true
+      loop: "{{ installed_versions.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+        index_var: font_index
+      # Download when the fonts are missing, are from an older release, or a download is forced
+      when: >-
+        installed_fonts.results[font_index].matched == 0
+        or (item.content | default('') | b64decode | trim) != nerd_fonts_latest
+        or (nerd_fonts_force | bool)
+      notify: Refresh font cache
+
+    - name: Record the installed release of each font
+      ansible.builtin.copy:
+        content: "{{ nerd_fonts_latest }}\n"
+        dest: "{{ fonts_dir }}/{{ item }}/{{ nerd_fonts_version_file }}"
+        mode: "0644"
+      loop: "{{ nerd_fonts }}"
+
+    - name: Refresh the font cache now if fonts changed
+      ansible.builtin.meta: flush_handlers
+
+    # The font list check is skipped inside containers (e.g. CI runs in Docker)
+    - name: Check that the fonts are known to fontconfig
+      when: not (in_container | bool)
+      block:
+        - name: List fonts known to fontconfig
+          ansible.builtin.command: "fc-list : file"
+          register: font_list
+          changed_when: false
+
+        - name: Verify that each font is available
+          ansible.builtin.assert:
+            that: (fonts_dir ~ '/' ~ item ~ '/') in font_list.stdout
+            fail_msg: "{{ item }} was not found by fc-list"
+            success_msg: "{{ item }} is installed"
+          loop: "{{ nerd_fonts }}"
+
+  handlers:
+    - name: Refresh font cache
+      ansible.builtin.command: fc-cache -f
+      changed_when: true
