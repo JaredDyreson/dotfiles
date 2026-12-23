@@ -197,7 +197,7 @@ bar {
 assign [class="discord"] 3
 exec --no-startup-id i3-msg 'workspace 3; exec discord'
 exec --no-startup-id sh -c 'i3-msg "workspace 1"; firefox & sleep 2; ~/.config/i3/scripts/launch-terminal.sh'
-# Makes sure Balena Etcher will properly ask you for your password when flashing a drive
+# Makes sure graphical tools (e.g. mintstick) will properly ask you for your password when flashing a drive
 exec --no-startup-id /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1
 
 # Allow floating windows
