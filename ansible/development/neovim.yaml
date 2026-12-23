@@ -182,6 +182,19 @@
           - "{{ user_home }}/.config/nvim.bak-{{ now(fmt='%Y%m%d%H%M%S') }}"
       when: nvim_config_dir.stat.exists and not nvim_config_git.stat.exists
 
+    # lazy.nvim rewrites this tracked file whenever plugins are installed or
+    # updated, which would make the (deliberately unforced) update below fail.
+    # Any other local modification still stops the play rather than being lost.
+    - name: Discard local changes to the neovim plugin lockfile
+      ansible.builtin.shell:
+        cmd: |
+          git diff --quiet HEAD -- lazy-lock.json && exit 0
+          git checkout HEAD -- lazy-lock.json && echo reset
+        chdir: "{{ user_home }}/.config/nvim"
+      register: nvim_lockfile_reset
+      changed_when: "'reset' in nvim_lockfile_reset.stdout"
+      when: nvim_config_git.stat.exists
+
     - name: Clone or update neovim config repository
       ansible.builtin.git:
         repo: 'https://gitea.jareddyreson.com/jared/config.nvim'

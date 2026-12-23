@@ -38,6 +38,17 @@
       ansible.builtin.debug:
         msg: "Installed: {{ installed_alacritty_version }} | Target: {{ target_alacritty_version }}"
 
+    # The build runs as ansible_user, so the checkout must be owned by that user.
+    # Recursing also repairs a root-owned checkout left by an earlier run.
+    - name: Ensure Alacritty build directory ownership
+      ansible.builtin.file:
+        path: "{{ repo_path }}"
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+      when: installed_alacritty_version != target_alacritty_version
+
     - name: Clone Alacritty repository
       ansible.builtin.git:
         repo: https://github.com/alacritty/alacritty
@@ -45,6 +56,7 @@
         version: "{{ alacritty_release.json.tag_name }}"
         update: true
         force: true
+      become_user: "{{ ansible_user }}"
       when: installed_alacritty_version != target_alacritty_version
 
     - name: Build Alacritty

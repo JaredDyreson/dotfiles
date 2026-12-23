@@ -9,9 +9,32 @@
         name:
           - lightdm
           - slick-greeter
+          - xserver-xorg
         state: present
         update_cache: yes
         cache_valid_time: 3600
+
+    # Ubuntu defaults to GDM, which no longer offers X11 sessions such as i3.
+    # Takes effect on the next boot; the running display manager is untouched.
+    - name: Record LightDM as the default display manager in debconf
+      ansible.builtin.debconf:
+        name: lightdm
+        question: shared/default-x-display-manager
+        vtype: select
+        value: lightdm
+
+    - name: Set LightDM as the default display manager
+      ansible.builtin.copy:
+        content: "/usr/sbin/lightdm\n"
+        dest: /etc/X11/default-display-manager
+        mode: '0644'
+
+    - name: Point the display-manager service at LightDM
+      ansible.builtin.file:
+        src: /usr/lib/systemd/system/lightdm.service
+        dest: /etc/systemd/system/display-manager.service
+        state: link
+        force: true
 
     - name: Copy wallpaper to user directory
       ansible.builtin.copy:
@@ -38,7 +61,6 @@
         create: yes
         mode: '0644'
       become: yes
-      notify: Restart LightDM
 
     - name: Configure slick greeter background
       ansible.builtin.ini_file:
@@ -49,7 +71,6 @@
         create: yes
         mode: '0644'
       become: yes
-      notify: Restart LightDM
 
     - name: Configure slick greeter to show clock
       ansible.builtin.ini_file:
@@ -60,7 +81,6 @@
         create: yes
         mode: '0644'
       become: yes
-      notify: Restart LightDM
 
     - name: Configure slick greeter clock format
       ansible.builtin.ini_file:
@@ -71,7 +91,6 @@
         create: yes
         mode: '0644'
       become: yes
-      notify: Restart LightDM
 
     - name: Configure slick greeter to draw user backgrounds
       ansible.builtin.ini_file:
@@ -82,7 +101,6 @@
         create: yes
         mode: '0644'
       become: yes
-      notify: Restart LightDM
 
     - name: Create screenlayout directory
       ansible.builtin.file:
@@ -132,10 +150,3 @@
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"
       become: no
-
-  handlers:
-    - name: Restart LightDM
-      ansible.builtin.systemd:
-        name: lightdm
-        state: restarted
-      become: yes

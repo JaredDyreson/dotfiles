@@ -32,26 +32,34 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      # - name: Check Neovim installation
-      #   run: |
-      #     python3 scripts/run_check --playbook "development/neovim.yaml" \
-      #       --mount "/var/cache/ansible-artifacts:/root/.cache/ansible-artifacts"
+      - name: Check command-line tools installation
+        run: |
+          python3 scripts/run_check --playbook "development/cli_tools.yaml"
 
-      # - name: Check Claude Code installation
-      #   run: |
-      #     python3 scripts/run_check --playbook "development/claude_code.yaml"
-      #
-      # - name: Check Git username and email setting
-      #   run: |
-      #     python3 scripts/run_check --playbook "development/git_config.yaml"
-      #
-      # - name: Check Rust installation
-      #   run: |
-      #     python3 scripts/run_check --playbook "development/rust.yaml"
-      #
-      # - name: Check Zig installation
-      #   run: |
-      #     python3 scripts/run_check --playbook "development/zig.yaml"
+      - name: Check database tools installation
+        run: |
+          python3 scripts/run_check --playbook "development/databases.yaml"
+
+      - name: Check Neovim installation
+        run: |
+          python3 scripts/run_check --playbook "development/neovim.yaml" \
+            --mount "/var/cache/ansible-artifacts:/root/.cache/ansible-artifacts"
+
+      - name: Check Claude Code installation
+        run: |
+          python3 scripts/run_check --playbook "development/claude_code.yaml"
+
+      - name: Check Git username and email setting
+        run: |
+          python3 scripts/run_check --playbook "development/git_config.yaml"
+
+      - name: Check Rust installation
+        run: |
+          python3 scripts/run_check --playbook "development/rust.yaml"
+
+      - name: Check Zig installation
+        run: |
+          python3 scripts/run_check --playbook "development/zig.yaml"
 
   qemu-installer-check:
     runs-on: global-runner
