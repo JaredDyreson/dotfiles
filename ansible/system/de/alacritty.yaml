@@ -5,6 +5,8 @@
 
   vars:
     repo_path: /tmp/alacritty
+    # Build artifacts are large, so keep them off /tmp
+    cargo_target_dir: /var/tmp/alacritty-target
     rustup_home: "{{ user_home }}/.rustup"
     cargo_home: "{{ user_home }}/.cargo"
 
@@ -66,13 +68,14 @@
       environment:
         RUSTUP_HOME: "{{ rustup_home }}"
         CARGO_HOME: "{{ cargo_home }}"
+        CARGO_TARGET_DIR: "{{ cargo_target_dir }}"
         PATH: "{{ cargo_home }}/bin:{{ ansible_env.PATH }}"
       become_user: "{{ ansible_user }}"
       when: installed_alacritty_version != target_alacritty_version
 
     - name: Install Alacritty binary
       ansible.builtin.copy:
-        src: "{{ repo_path }}/target/release/alacritty"
+        src: "{{ cargo_target_dir }}/release/alacritty"
         dest: /usr/local/bin/alacritty
         mode: '0755'
         remote_src: true
