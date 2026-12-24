@@ -7,7 +7,7 @@
     nerd_fonts:
       - JetBrainsMono
     nerd_fonts_repo: ryanoasis/nerd-fonts
-    fonts_dir: "/home/jared/.local/share/fonts"
+    fonts_dir: "{{ user_home }}/.local/share/fonts"
     # Each font directory records the release it came from in this file
     nerd_fonts_version_file: .nerd-fonts-version
     # Set to true to download again even if the latest release is installed
@@ -44,12 +44,38 @@
       ansible.builtin.set_fact:
         nerd_fonts_latest: "{{ nerd_fonts_release.json.tag_name }}"
 
+    # firstboot runs this as root. A root-owned ~/.local/share would stop later
+    # installers that run as ansible_user (e.g. Claude Code) from writing to it.
+    - name: Ensure ~/.local/share belongs to the user
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      loop:
+        - "{{ user_home }}/.local"
+        - "{{ user_home }}/.local/share"
+      become: true
+
+    # Recursive to repair fonts left root-owned by an earlier run as root
     - name: Create font directories
+      ansible.builtin.file:
+        path: "{{ fonts_dir }}"
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+      become: true
+
+    - name: Create a directory for each font
       ansible.builtin.file:
         path: "{{ fonts_dir }}/{{ item }}"
         state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
         mode: "0755"
       loop: "{{ nerd_fonts }}"
+      become: true
 
     - name: Look for fonts that are already installed
       ansible.builtin.find:
@@ -71,6 +97,8 @@
         src: "https://github.com/{{ nerd_fonts_repo }}/releases/download/{{ nerd_fonts_latest }}/{{ item.item }}.zip"
         dest: "{{ fonts_dir }}/{{ item.item }}"
         remote_src: true
+      become: true
+      become_user: "{{ ansible_user }}"
       loop: "{{ installed_versions.results }}"
       loop_control:
         label: "{{ item.item }}"
@@ -87,6 +115,8 @@
         content: "{{ nerd_fonts_latest }}\n"
         dest: "{{ fonts_dir }}/{{ item }}/{{ nerd_fonts_version_file }}"
         mode: "0644"
+      become: true
+      become_user: "{{ ansible_user }}"
       loop: "{{ nerd_fonts }}"
 
     - name: Refresh the font cache now if fonts changed
@@ -98,6 +128,9 @@
       block:
         - name: List fonts known to fontconfig
           ansible.builtin.command: "fc-list : file"
+          # fontconfig only searches the home of the user running it
+          become: true
+          become_user: "{{ ansible_user }}"
           register: font_list
           changed_when: false
 
@@ -111,4 +144,6 @@
   handlers:
     - name: Refresh font cache
       ansible.builtin.command: fc-cache -f
+      become: true
+      become_user: "{{ ansible_user }}"
       changed_when: true

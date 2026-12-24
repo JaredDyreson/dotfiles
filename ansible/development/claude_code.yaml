@@ -34,6 +34,22 @@
       when:
         - claude_check.rc != 0
       block:
+        # The installer runs as ansible_user and creates directories in all of
+        # these, so repair any left root-owned by an earlier run as root.
+        - name: Ensure install directories belong to the user
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            owner: "{{ ansible_user }}"
+            group: "{{ ansible_user }}"
+          loop:
+            - "{{ user_home }}/.local"
+            - "{{ user_home }}/.local/bin"
+            - "{{ user_home }}/.local/share"
+            - "{{ user_home }}/.local/state"
+            - "{{ user_home }}/.cache"
+          become: true
+
         - name: Download Claude Code install script
           ansible.builtin.uri:
             url: https://claude.ai/install.sh
