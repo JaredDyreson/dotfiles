@@ -15,7 +15,7 @@ Change `100G` to any capacity you would like.
 Depending on what operating system you will be targeting, you will need to extract `vmlinuz` and `initrd` from the ISO image using `xorriso`:
 
 ```bash
-ISO_PATH="PATH"
+ISO_PATH="$HOME/Downloads/debian-13.8.0-amd64-netinst.iso"
 
 xorriso -osirrox on -indev "$ISO_PATH" \
   -extract /install.amd/vmlinuz vmlinuz \
@@ -25,7 +25,7 @@ xorriso -osirrox on -indev "$ISO_PATH" \
 Running this command to initially install the base system:
 
 ```bash
-ISO_PATH="PATH"
+ISO_PATH="$HOME/Downloads/debian-13.8.0-amd64-netinst.iso"
 
 qemu-system-x86_64 -enable-kvm -m 8192 \
   -drive file=disk.qcow2,if=virtio \

@@ -15,7 +15,7 @@ Change `100G` to any capacity you would like.
 Depending on what operating system you will be targeting, you will need to extract `vmlinuz` and `initrd` from the ISO image using `xorriso`:
 
 ```bash
-ISO_PATH="PATH"
+ISO_PATH="$HOME/Downloads/ubuntu-26.04.1-desktop-amd64.iso"
 
 xorriso -osirrox on -indev "$ISO_PATH" -extract /casper/vmlinuz vmlinuz -extract /casper/initrd initrd
 ```
@@ -23,7 +23,7 @@ xorriso -osirrox on -indev "$ISO_PATH" -extract /casper/vmlinuz vmlinuz -extract
 Running this command to initially install the base system:
 
 ```bash
-ISO_PATH="PATH"
+ISO_PATH="$HOME/Downloads/ubuntu-26.04.1-desktop-amd64.iso"
 
 qemu-system-x86_64 -enable-kvm -cpu host -m 8192 -smp 4 -no-reboot \
   -cdrom "$ISO_PATH" \
