@@ -1,0 +1,29 @@
+name: Network installer checks
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - network/debian/preseed.cfg
+      - .gitea/workflows/network-checks.yaml
+
+jobs:
+  preseed-lint:
+    runs-on: global-runner
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Pull Debian image
+        run: docker pull --quiet debian:trixie
+
+      # debconf-set-selections exits 0 on unknown types, which is also how a
+      # missing line continuation shows up, so treat any output as a failure.
+      - name: Lint Debian preseed
+        run: |
+          if ! output="$(docker run --rm -i debian:trixie debconf-set-selections --checkonly < network/debian/preseed.cfg 2>&1)" || [ -n "$output" ]; then
+            echo "$output"
+            echo "FAILED: network/debian/preseed.cfg"
+            exit 1
+          fi
