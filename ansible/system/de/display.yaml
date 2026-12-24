@@ -62,6 +62,18 @@
         mode: '0644'
       become: yes
 
+    # Without this, Debian preselects its generic "Default Xsession" entry.
+    # A session the user has already picked at the greeter still wins.
+    - name: Make i3 the default LightDM session
+      ansible.builtin.ini_file:
+        path: /etc/lightdm/lightdm.conf
+        section: Seat:*
+        option: user-session
+        value: i3
+        create: yes
+        mode: '0644'
+      become: yes
+
     - name: Configure slick greeter background
       ansible.builtin.ini_file:
         path: /etc/lightdm/slick-greeter.conf
