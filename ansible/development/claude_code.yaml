@@ -3,11 +3,6 @@
   hosts: all
   become: false
 
-  vars:
-    # Kept in the home of whoever runs ansible-playbook, on the control machine. A
-    # shared /tmp path breaks when root and a regular user take turns running this.
-    skills_repo_path: "{{ lookup('env', 'HOME') }}/.cache/claude-skills"
-
   tasks:
     - name: Install developement tools
       ansible.builtin.apt:
@@ -91,35 +86,3 @@
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"
         mode: '0755'
-
-    - name: Clone Claude Skills repository
-      ansible.builtin.git:
-        repo: "https://gitea.jareddyreson.com/mirrors/matt-pocock-claude-skills.git"
-        dest: "{{ skills_repo_path }}"
-        version: main
-      delegate_to: localhost
-
-    - name: Find SKILL.md files in selected categories
-      ansible.builtin.find:
-        paths:
-          - "{{ skills_repo_path }}/skills/engineering"
-          - "{{ skills_repo_path }}/skills/productivity"
-          - "{{ skills_repo_path }}/skills/personal"
-          - "{{ skills_repo_path }}/skills/misc"
-        patterns: SKILL.md
-        recurse: true
-      register: skill_files
-      delegate_to: localhost
-
-    - name: Compute skill source directories
-      ansible.builtin.set_fact:
-        skill_dirs: "{{ skill_files.files | map(attribute='path') | map('dirname') | list }}"
-
-    - name: Copy skills to ~/.claude/skills
-      ansible.builtin.copy:
-        src: "{{ item }}"
-        dest: "{{ cc_directory }}/skills/"
-        owner: "{{ ansible_user }}"
-        group: "{{ ansible_user }}"
-        mode: '0755'
-      loop: "{{ skill_dirs }}"

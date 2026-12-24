@@ -22,3 +22,13 @@
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"
       become: no
+
+    # Print asterisks when typing in sudo password
+    - name: Enable sudo password feedback (asterisks)
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/pwfeedback
+        content: "Defaults pwfeedback\n"
+        owner: root
+        group: root
+        mode: '0440'
+        validate: '/usr/sbin/visudo -cf %s'
