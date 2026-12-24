@@ -74,6 +74,17 @@
         mode: '0644'
       become: yes
 
+    # Debian's lightdm package hides the user list by default.
+    - name: Show the list of users on the login screen
+      ansible.builtin.ini_file:
+        path: /etc/lightdm/lightdm.conf
+        section: Seat:*
+        option: greeter-hide-users
+        value: "false"
+        create: yes
+        mode: '0644'
+      become: yes
+
     - name: Configure slick greeter background
       ansible.builtin.ini_file:
         path: /etc/lightdm/slick-greeter.conf
