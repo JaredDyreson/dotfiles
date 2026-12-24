@@ -1,0 +1,74 @@
+#cloud-config
+autoinstall:
+  version: 1
+
+  # Wait up to 2 min for internet before the installer checks the mirror
+  early-commands:
+    - "timeout 120 bash -c 'until wget -q --spider http://archive.ubuntu.com/ubuntu/; do sleep 3; done'"
+
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  timezone: America/Los_Angeles
+
+  identity:
+    hostname: test
+    username: jared
+    password: '$6$LYU5BVwqyEGyu4Zs$ahmFOIXYmtL6vRc1m9Dp339mzwLyVQJeOlBGBrk10AEn8MW5wCraABGYlHgmYXqq1xcsoyPzT8kwDNJBpK5ng/'
+
+  ssh:
+    install-server: true
+
+  network:
+    version: 2
+    ethernets:
+      any-en:
+        match:
+          name: "en*"
+        dhcp4: true
+        # Same DHCP identity in the initramfs and the booted system, so 26.04 keeps one IP
+        dhcp-identifier: mac
+
+  apt:
+    geoip: false
+    fallback: abort
+    primary:
+      - arches: [default]
+        uri: http://archive.ubuntu.com/ubuntu
+
+  storage:
+    layout:
+      name: direct   # wipes the whole disk
+
+  packages:
+    - vim
+    - curl
+    - git
+    - ansible
+
+  # Optional: replaces your commented-out apt upgrade command
+  # updates: all
+
+  # Runs once on first boot, after cloud-init has created jared
+  user-data:
+    runcmd:
+      - |
+        set -e
+        export HOME=/root LANG=C.UTF-8 LC_ALL=C.UTF-8
+
+        # Wait up to 2 min for the local git server
+        timeout 120 sh -c 'until curl -s -o /dev/null http://192.168.1.250:3000/; do sleep 3; done'
+
+        sudo -H -u jared git clone http://192.168.1.250:3000/jared/dotfiles.git /home/jared/dotfiles
+
+        # Playbooks expect ~/Pictures to exist, and ~/.cache must not be created by root
+        sudo -H -u jared mkdir -p /home/jared/Pictures /home/jared/.cache
+        # display.yaml copies the wallpaper here; a server install may not have it
+        mkdir -p /usr/share/backgrounds
+
+        cd /home/jared/dotfiles/ansible
+        # hosts.yaml sets the local connection; group_vars/all.yaml sets the user/git vars
+        ansible-playbook -i hosts.yaml master.yaml
+
+        # The playbook runs as root, so hand its files back to jared
+        chown -R jared:jared /home/jared
