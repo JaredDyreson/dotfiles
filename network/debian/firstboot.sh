@@ -11,13 +11,14 @@ if [ ! -d /home/jared/dotfiles/.git ]; then
     sudo -H -u jared git clone http://192.168.1.250:3000/jared/dotfiles.git /home/jared/dotfiles
 fi
 
+# Playbooks expect ~/Pictures to exist, and ~/.cache must not be created by root
+sudo -H -u jared mkdir -p /home/jared/Pictures /home/jared/.cache
+# display.yaml copies the wallpaper here; a server install may not have it
+mkdir -p /usr/share/backgrounds
+
 cd /home/jared/dotfiles/ansible
-ansible-playbook -i localhost, -c local \
-    -e ansible_user=jared \
-    -e user_home=/home/jared \
-    -e git_user=jared \
-    -e git_email=jared.dyreson@gmail.com \
-    development/neovim.yaml
+# hosts.yaml sets the local connection; group_vars/all.yaml sets the user/git vars
+ansible-playbook -i hosts.yaml master.yaml
 
 # The playbook runs as root, so hand its files back to jared
 chown -R jared:jared /home/jared
