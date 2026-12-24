@@ -103,6 +103,7 @@
       environment:
         RUSTUP_HOME: "{{ rustup_home }}"
         CARGO_HOME: "{{ cargo_home }}"
+        CARGO_TARGET_DIR: /var/tmp/tree-sitter-cli-target
         PATH: "{{ cargo_home }}/bin:{{ ansible_env.PATH }}"
       become_user: "{{ ansible_user }}"
       become: true
@@ -112,6 +113,7 @@
       environment:
         RUSTUP_HOME: "{{ rustup_home }}"
         CARGO_HOME: "{{ cargo_home }}"
+        CARGO_TARGET_DIR: /var/tmp/cargo-zigbuild-target
         PATH: "{{ cargo_home }}/bin:{{ ansible_env.PATH }}"
       become_user: "{{ ansible_user }}"
       become: true
