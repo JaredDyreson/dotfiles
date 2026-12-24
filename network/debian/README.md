@@ -34,3 +34,11 @@ qemu-system-x86_64 -enable-kvm -m 8192 \
   -append "auto=true priority=critical hostname=test domain= url=https://gitea.jareddyreson.com/jared/dotfiles/raw/branch/master/network/debian/preseed.cfg" \
   -no-reboot
 ```
+
+Once the system is fully setup, then you can remove the `firstboot.service`:
+
+```bash
+sudo systemctl disable --now firstboot.service
+sudo rm /etc/systemd/system/firstboot.service
+sudo rm /var/lib/firstboot-done
+```

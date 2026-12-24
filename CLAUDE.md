@@ -4,7 +4,9 @@ Ansible playbooks that set up personal workstations. `ansible/master.yaml` runs 
 
 ## Testing playbooks
 
-Test in a disposable Docker container, never against the host. `master.yaml` ends by scheduling a reboot.
+Run quick tests directly on the host, not in a container. A quick test is one that changes nothing on the system, such as `ansible-playbook --syntax-check` or trying a single task against a scratch file.
+
+Anything that actually applies a playbook goes in a disposable Docker container, never against the host. `master.yaml` ends by scheduling a reboot.
 
 The containers use the `ansible-test` image. Build it from the repo root if it is missing:
 
