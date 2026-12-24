@@ -1,5 +1,9 @@
 # Getting started
 
+**NOTE:** the user is `jared` and password will be `password123` (something easy and **MUST** be changed).
+
+You can create a new password using `openssl passwd -6` and paste the hash into `user-data`, under the `identity.password` item.
+
 To create the virtual machine's disk image, use:
 
 ```bash
