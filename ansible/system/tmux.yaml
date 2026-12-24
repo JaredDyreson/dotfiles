@@ -22,27 +22,26 @@
         cache_valid_time: 3600
       become: true
 
-    - name: Check if tmux repository exists
-      ansible.builtin.stat:
+    # The checkout and build run as ansible_user even when the playbook is started
+    # as root (network/ installers); git refuses repositories owned by another user.
+    # Recursing also repairs a root-owned checkout left by an earlier run.
+    - name: Ensure tmux build directory ownership
+      ansible.builtin.file:
         path: "{{ repo_path }}"
-      register: dirstatus
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+      become: true
 
-    - name: Clone tmux repository
+    - name: Clone or update tmux repository
       ansible.builtin.git:
         repo: 'https://github.com/tmux/tmux.git'
         dest: "{{ repo_path }}"
         version: master
-        update: yes
-        clone: yes
-      when: not dirstatus.stat.isdir | default(false)
-
-    - name: Update tmux repository
-      ansible.builtin.git:
-        repo: 'https://github.com/tmux/tmux.git'
-        dest: "{{ repo_path }}"
-        version: master
-        update: yes
-      when: dirstatus.stat.isdir | default(false)
+        update: true
+      become: true
+      become_user: "{{ ansible_user }}"
 
     - name: Generate build configuration
       ansible.builtin.shell: |
@@ -50,11 +49,15 @@
         sh autogen.sh
         ./configure
       register: configure_status
+      become: true
+      become_user: "{{ ansible_user }}"
 
     - name: Build tmux
       ansible.builtin.shell: |
         cd "{{ repo_path }}"
         make
+      become: true
+      become_user: "{{ ansible_user }}"
       when: configure_status.rc == 0
 
     - name: Install tmux
