@@ -1,2 +1,5 @@
 ---
+ansible_user: jared
 user_home: "/home/{{ ansible_user }}"
+git_user: jared
+git_email: jared.dyreson@gmail.com
