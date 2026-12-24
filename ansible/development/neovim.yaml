@@ -86,6 +86,19 @@
       become: true
       when: nvim_needs_build
 
+    # The checkout and build run as ansible_user even when the playbook is started
+    # as root (network/ installers); git refuses repositories owned by another user.
+    # Recursing also repairs a root-owned checkout left by an earlier run.
+    - name: Ensure neovim build directory ownership
+      ansible.builtin.file:
+        path: "{{ repo_path }}"
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+      become: true
+      when: nvim_needs_build
+
     - name: Clone or update neovim repository
       ansible.builtin.git:
         repo: 'https://github.com/neovim/neovim.git'
@@ -94,6 +107,8 @@
         update: true
         clone: true
         force: true
+      become: true
+      become_user: "{{ ansible_user }}"
       when: nvim_needs_build
 
     - name: Build neovim
@@ -101,18 +116,23 @@
         cd "{{ repo_path }}"
         make distclean
         make CMAKE_BUILD_TYPE=RelWithDebInfo
+      become: true
+      become_user: "{{ ansible_user }}"
       when: nvim_needs_build
 
     - name: Clear neovim staging directory
       ansible.builtin.file:
         path: "{{ nvim_staging_path }}"
         state: absent
+      become: true
       when: nvim_needs_build
 
     - name: Stage neovim install
       ansible.builtin.shell: |
         cd "{{ repo_path }}"
         make install DESTDIR="{{ nvim_staging_path }}"
+      become: true
+      become_user: "{{ ansible_user }}"
       when: nvim_needs_build
 
     - name: Ensure neovim artifact directory exists
@@ -120,6 +140,9 @@
         path: "{{ nvim_artifact_dir }}"
         state: directory
         mode: '0755'
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+      become: true
       when: nvim_needs_build
 
     # Owner is forced to root so extracting into / never hands system
@@ -130,12 +153,15 @@
         tar --owner=0 --group=0 --numeric-owner \
             -czf "{{ nvim_artifact }}.tmp" -C "{{ nvim_staging_path }}" usr
         mv "{{ nvim_artifact }}.tmp" "{{ nvim_artifact }}"
+      become: true
+      become_user: "{{ ansible_user }}"
       when: nvim_needs_build
 
     - name: Remove neovim staging directory
       ansible.builtin.file:
         path: "{{ nvim_staging_path }}"
         state: absent
+      become: true
       when: nvim_needs_build
 
     - name: Install neovim from artifact
@@ -155,6 +181,7 @@
         group: "{{ ansible_user }}"
         recurse: true
         state: directory
+      become: true
 
     - name: Ensure .config directory exists
       ansible.builtin.file:
@@ -163,6 +190,7 @@
         mode: '0755'
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"
+      become: true
 
     - name: Check for existing neovim config git repository
       ansible.builtin.stat:
@@ -180,7 +208,20 @@
           - mv
           - "{{ user_home }}/.config/nvim"
           - "{{ user_home }}/.config/nvim.bak-{{ now(fmt='%Y%m%d%H%M%S') }}"
+      become: true
+      become_user: "{{ ansible_user }}"
       when: nvim_config_dir.stat.exists and not nvim_config_git.stat.exists
+
+    # Repairs a root-owned checkout left by an earlier run as root.
+    - name: Ensure neovim config repository ownership
+      ansible.builtin.file:
+        path: "{{ user_home }}/.config/nvim"
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        recurse: true
+      become: true
+      when: nvim_config_git.stat.exists
 
     # lazy.nvim rewrites this tracked file whenever plugins are installed or
     # updated, which would make the (deliberately unforced) update below fail.
@@ -193,6 +234,8 @@
         chdir: "{{ user_home }}/.config/nvim"
       register: nvim_lockfile_reset
       changed_when: "'reset' in nvim_lockfile_reset.stdout"
+      become: true
+      become_user: "{{ ansible_user }}"
       when: nvim_config_git.stat.exists
 
     - name: Clone or update neovim config repository
@@ -203,6 +246,8 @@
         update: true
         clone: true
         force: false
+      become: true
+      become_user: "{{ ansible_user }}"
 
     - name: Check if tree-sitter CLI is installed
       ansible.builtin.command: which tree-sitter
