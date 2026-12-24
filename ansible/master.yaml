@@ -11,6 +11,10 @@
 - name: Install i3 window manager
   import_playbook: system/de/i3.yaml
 
+# i3 uses JetBrainsMono Nerd Font
+- name: Install Nerd Fonts
+  import_playbook: system/de/fonts.yaml
+
 - name: Install command-line tools
   import_playbook: development/cli_tools.yaml
 
@@ -35,6 +39,10 @@
 - name: Install Neovim
   import_playbook: development/neovim.yaml
 
+# Needs the SSH key from ssh.yaml and go from neovim.yaml
+- name: Set up home directories
+  import_playbook: system/directory_setup.yaml
+
 - name: Install Claude Code
   import_playbook: development/claude_code.yaml
 
@@ -50,6 +58,9 @@
 
 - name: Install media applications
   import_playbook: system/de/media.yaml
+
+- name: Schedule Downloads cleanup scan
+  import_playbook: system/downloads_cleanup_cron.yaml
 
 # Must stay last. The reboot module refuses to run over a local connection, so
 # schedule it instead; the delay lets the play finish (cancel: sudo shutdown -c)

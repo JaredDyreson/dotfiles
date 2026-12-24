@@ -3,6 +3,8 @@
 
   vars:
     home: "/home/jared"
+    gitea: "gitea@192.168.1.250"
+    projects: ["jared/dotfiles.git"]
 
   tasks:
     - name: Create projects directory
@@ -10,19 +12,48 @@
         path: "{{ home }}/Projects"
         state: directory
 
+    # On a new machine the key from ssh.yaml is not registered with Gitea yet.
+    # BatchMode stops ssh from waiting for a password or host key prompt.
+    - name: Check which projects can be read from Gitea
+      ansible.builtin.command:
+        cmd: git ls-remote "{{ gitea }}:{{ item }}" HEAD
+        # Outside this repo, so its git config cannot affect the result
+        chdir: "{{ home }}"
+      environment:
+        GIT_SSH_COMMAND: ssh -o BatchMode=yes -o ConnectTimeout=10
+      loop: "{{ projects }}"
+      register: gitea_access
+      failed_when: false
+      changed_when: false
+      check_mode: false
+
+    - name: Report projects that will not be cloned
+      ansible.builtin.debug:
+        msg: "Skipping {{ item.item }}: {{ item.stderr }}"
+      loop: "{{ gitea_access.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.rc != 0
+
     - name: Clone frequent projects
       ansible.builtin.git:
-        repo: "gitea@192.168.1.250:{{ item }}"
-        dest: "{{ home }}/Projects/{{ item }}"
+        repo: "{{ gitea }}:{{ item.item }}"
+        dest: "{{ home }}/Projects/{{ item.item }}"
         clone: yes
         update: yes
-      loop: ["jared/dotfiles.git"]
+      loop: "{{ gitea_access.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.rc == 0
 
-    - name: Remove unneeded paths in home directory
-      ansible.builtin.file:
-        path: "{{ home }}/{{ item }}"
-        state: absent
-      loop: ["Desktop", "Documents" ,"Music",  "Public", "Templates"]
+    # Only empty directories are removed; anything with content is left alone
+    - name: Remove unneeded empty directories in home directory
+      ansible.builtin.command: >-
+        find {{ home }} -mindepth 1 -maxdepth 1 -type d -empty
+        ( -name Desktop -o -name Documents -o -name Music -o -name Public -o -name Templates )
+        -print -delete
+      register: removed_directories
+      changed_when: removed_directories.stdout | length > 0
 
     # Source: https://www.reddit.com/r/golang/comments/10psufn/avoid_having_a_go_directory/
     - name: Change `go` path to be hidden
