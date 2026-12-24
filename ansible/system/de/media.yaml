@@ -10,14 +10,24 @@
         update_cache: true
       become: true
 
-    - name: Download Balena Etcher repository setup script
+    - name: Get latest Obsidian release
       ansible.builtin.uri:
-        url: https://github.com/balena-io/etcher/releases/download/v2.1.4/balena-etcher_2.1.4_amd64.deb
-        dest: /tmp/balena-etcher-deb.deb
-        mode: '0755'
-      become: true
+        url: https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest
+        return_content: true
+      register: obsidian_release
+      check_mode: false
 
-    - name: Install Balena Etcher
+    - name: Get installed Obsidian version
+      ansible.builtin.command: dpkg-query -W -f='${Version}' obsidian
+      register: installed_obsidian
+      failed_when: false
+      changed_when: false
+      check_mode: false
+
+    - name: Install Obsidian
       ansible.builtin.apt:
-        deb: /tmp/balena-etcher-deb.deb
+        deb: "https://github.com/obsidianmd/obsidian-releases/releases/download/{{ obsidian_release.json.tag_name }}/obsidian_{{ obsidian_version }}_amd64.deb"
       become: true
+      vars:
+        obsidian_version: "{{ obsidian_release.json.tag_name | regex_replace('^v', '') }}"
+      when: installed_obsidian.stdout != obsidian_version
