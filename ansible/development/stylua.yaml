@@ -1,0 +1,66 @@
+- name: Install StyLua
+  hosts: all
+
+  vars:
+    # Set to a tag without the leading "v" (e.g. "2.0.2") to pin a release.
+    stylua_version: latest
+    stylua_releases_api: https://api.github.com/repos/JohnnyMorganz/StyLua/releases
+    stylua_zip: "stylua-linux-{{ ansible_facts['architecture'] }}.zip"
+
+  tasks:
+    - name: Install dependencies
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - unzip
+        state: present
+        update_cache: true
+      become: true
+
+    - name: Get StyLua release metadata
+      ansible.builtin.uri:
+        url: "{{ stylua_releases_api }}/{{ 'latest' if stylua_version == 'latest' else 'tags/v' ~ stylua_version }}"
+        return_content: true
+      register: stylua_release
+
+    - name: Set target StyLua version and download
+      ansible.builtin.set_fact:
+        target_stylua_version: "{{ stylua_release.json.tag_name | regex_replace('^v', '') }}"
+        stylua_asset: "{{ stylua_release.json.assets | selectattr('name', 'equalto', stylua_zip) | first }}"
+
+    - name: Get installed StyLua version
+      ansible.builtin.command: /usr/local/bin/stylua --version
+      register: installed_stylua
+      failed_when: false
+      changed_when: false
+
+    - name: Download and install StyLua
+      when: installed_stylua.stdout | default('') != 'stylua ' ~ target_stylua_version
+      block:
+        - name: Download StyLua
+          ansible.builtin.get_url:
+            url: "{{ stylua_asset.browser_download_url }}"
+            dest: "/tmp/stylua-{{ target_stylua_version }}.zip"
+            # GitHub has no digest for older releases
+            checksum: "{{ stylua_asset.digest | default(omit, true) }}"
+            mode: '0644'
+
+        # On the default PATH, so CI jobs find it without any setup
+        - name: Extract StyLua to /usr/local/bin
+          ansible.builtin.unarchive:
+            src: "/tmp/stylua-{{ target_stylua_version }}.zip"
+            dest: /usr/local/bin
+            remote_src: true
+            owner: root
+            group: root
+            mode: '0755'
+          become: true
+
+        - name: Clean up download
+          ansible.builtin.file:
+            path: "/tmp/stylua-{{ target_stylua_version }}.zip"
+            state: absent
+
+    - name: Verify StyLua installation
+      ansible.builtin.command: /usr/local/bin/stylua --version
+      changed_when: false
