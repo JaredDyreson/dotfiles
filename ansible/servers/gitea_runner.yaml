@@ -16,6 +16,7 @@
           - git
           - nodejs # runs actions/checkout
           - python3 # runs scripts/run_check
+          - unzip
         state: present
         update_cache: true
       become: true
