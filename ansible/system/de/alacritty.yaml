@@ -92,7 +92,7 @@
 
     - name: Copy Alacritty configuration (TOML)
       ansible.builtin.copy:
-        src: ../../../environment/alacritty/alacritty.toml
+        src: ../../configs/alacritty/alacritty.toml
         dest: "{{ user_home }}/.config/alacritty/alacritty.toml"
         mode: '0644'
         owner: "{{ ansible_user }}"

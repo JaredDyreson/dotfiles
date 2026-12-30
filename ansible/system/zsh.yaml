@@ -54,7 +54,7 @@
 
     - name: Copy zsh configuration
       ansible.builtin.copy:
-        src: ../configs/cli_tools/zsh/zshrc
+        src: ../configs/zsh/zshrc
         dest: "{{ user_home }}/.zshrc"
         mode: '0644'
         owner: "{{ ansible_user }}"

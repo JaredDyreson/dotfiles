@@ -69,7 +69,7 @@
 
     - name: Copy tmux configuration
       ansible.builtin.copy:
-        src: ../../environment/tmux/conf
+        src: ../configs/tmux/tmux.conf
         dest: "{{ user_home }}/.tmux.conf"
         mode: '0644'
         owner: "{{ ansible_user }}"
