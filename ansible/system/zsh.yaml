@@ -7,6 +7,7 @@
         name:
           - curl
           - git
+          - ncurses-term # terminfo for TERM=alacritty
           - zsh
         state: present
         update_cache: true
