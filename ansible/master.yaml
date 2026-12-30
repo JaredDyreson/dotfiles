@@ -56,6 +56,9 @@
 - name: Install Zig compiler
   import_playbook: development/zig.yaml
 
+- name: Install LaTeX
+  import_playbook: development/latex.yaml
+
 - name: Install media applications
   import_playbook: system/de/media.yaml
 
