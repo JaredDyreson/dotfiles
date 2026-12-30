@@ -2,9 +2,6 @@
 # Master playbook to configure development environment
 # Run with: ansible-playbook -i hosts.yaml master.yaml
 
-- name: System setup
-  import_playbook: system/de/system_setup.yaml
-
 - name: Display setup
   import_playbook: system/de/display.yaml
 
@@ -24,8 +21,8 @@
 - name: Install Docker
   import_playbook: development/docker.yaml
 
-- name: Install and configure zsh
-  import_playbook: system/zsh.yaml
+- name: Configure the shell
+  import_playbook: system/shell.yaml
 
 - name: Generate SSH key
   import_playbook: system/ssh.yaml
@@ -40,8 +37,8 @@
   import_playbook: development/neovim.yaml
 
 # Needs the SSH key from ssh.yaml and go from neovim.yaml
-- name: Set up home directories
-  import_playbook: system/directory_setup.yaml
+- name: Set up home directory
+  import_playbook: system/home.yaml
 
 - name: Install Claude Code
   import_playbook: development/claude_code.yaml
@@ -59,11 +56,8 @@
 - name: Install LaTeX
   import_playbook: development/latex.yaml
 
-- name: Install media applications
-  import_playbook: system/de/media.yaml
-
-- name: Schedule Downloads cleanup scan
-  import_playbook: system/downloads_cleanup_cron.yaml
+- name: Install desktop applications
+  import_playbook: system/de/applications.yaml
 
 # Must stay last. The reboot module refuses to run over a local connection, so
 # schedule it instead; the delay lets the play finish (cancel: sudo shutdown -c)

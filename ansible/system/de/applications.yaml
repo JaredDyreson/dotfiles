@@ -1,12 +1,13 @@
-- name: Install media and communication applications
+- name: Install desktop applications
   hosts: all
 
   tasks:
-    - name: Install media applications
+    - name: Install packaged applications
       ansible.builtin.apt:
         name:
           - vlc
           - mintstick
+          - zathura
         state: present
         update_cache: true
       become: true

@@ -97,7 +97,7 @@
 
     - name: Copy Claude assets
       ansible.builtin.copy:
-        src: ../configs/cli_tools/claude/
+        src: ../configs/claude/
         dest: "{{ cc_directory }}/"
         owner: "{{ ansible_user }}"
         group: "{{ ansible_user }}"

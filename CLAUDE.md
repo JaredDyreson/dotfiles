@@ -2,6 +2,24 @@
 
 Ansible playbooks that set up personal workstations. `ansible/master.yaml` runs them all.
 
+## Configuration files
+
+Files that playbooks install live in `ansible/configs/<app>/`, one directory per application. Keep them inside `ansible/`, because `run_check` mounts only that directory.
+
+## Project layout
+
+`system/home.yaml` clones each project to `~/Projects/<project>/master`. Every other directory next to `master` is a git worktree of it:
+
+```
+~/Projects/resume/
+├── master/          # clone, on the master branch
+└── resume-update/   # worktree, on feature/resume-update
+```
+
+To add one, run `git worktree add ../<name> -b <branch>` from `master/`.
+
+The Obsidian notes are the exception: they are cloned straight to `~/Documents/obsidian`.
+
 ## Testing playbooks
 
 Run quick tests directly on the host, not in a container. A quick test is one that changes nothing on the system, such as `ansible-playbook --syntax-check` or trying a single task against a scratch file.
@@ -24,7 +42,7 @@ python3 scripts/run_check --playbook development/rust.yaml
 
 ### Rust and Alacritty
 
-`run_check` cannot test `system/de/alacritty.yaml`: it mounts only `ansible/`, but that playbook copies its config from `environment/` and needs cargo from `rust.yaml` in the same container. Run this from the repo root instead:
+`run_check` cannot test `system/de/alacritty.yaml`: it runs a single playbook, but that one needs cargo from `rust.yaml` in the same container. Run this from the repo root instead:
 
 ```sh
 docker run --rm --tmpfs /tmp:exec,size=512m -v "$PWD:/repo:ro" -w /repo/ansible ansible-test bash -c '

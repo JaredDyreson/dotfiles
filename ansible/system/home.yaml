@@ -1,0 +1,90 @@
+- name: Set up home directory
+  hosts: all
+
+  vars:
+    gitea: "ssh://git@192.168.1.134:222"
+    # Projects go in ~/Projects/<project>/master, with worktrees next to master
+    repositories:
+      - repo: jared/dotfiles.git
+        dest: Projects/dotfiles/master
+      - repo: obsidian/notes.git
+        dest: Documents/obsidian
+    downloads_path: "{{ user_home }}/Downloads"
+    cleanup_command: >-
+      find {{ downloads_path }} -mindepth 1 \( -type f -mtime +7 -atime +7 \) -print &&
+      find {{ downloads_path }} -mindepth 1 -type d -empty -print
+
+  tasks:
+    - name: Create projects directory
+      ansible.builtin.file:
+        path: "{{ user_home }}/Projects"
+        state: directory
+
+    # On a new machine the key from ssh.yaml is not registered with Gitea yet.
+    # BatchMode stops ssh from waiting for a password or host key prompt.
+    - name: Check which repositories can be read from Gitea
+      ansible.builtin.command:
+        cmd: git ls-remote "{{ gitea }}/{{ item.repo }}" HEAD
+        # Outside this repo, so its git config cannot affect the result
+        chdir: "{{ user_home }}"
+      environment:
+        GIT_SSH_COMMAND: ssh -o BatchMode=yes -o ConnectTimeout=10
+      loop: "{{ repositories }}"
+      loop_control:
+        label: "{{ item.repo }}"
+      register: gitea_access
+      failed_when: false
+      changed_when: false
+      check_mode: false
+
+    - name: Report repositories that will not be cloned
+      ansible.builtin.debug:
+        msg: "Skipping {{ item.item.repo }}: {{ item.stderr }}"
+      loop: "{{ gitea_access.results }}"
+      loop_control:
+        label: "{{ item.item.repo }}"
+      when: item.rc != 0
+
+    # Existing clones are left alone: updating resets the checked-out branch to
+    # the remote, which would discard unpushed commits.
+    - name: Clone repositories
+      ansible.builtin.git:
+        repo: "{{ gitea }}/{{ item.item.repo }}"
+        dest: "{{ user_home }}/{{ item.item.dest }}"
+        version: master
+        update: false
+      loop: "{{ gitea_access.results }}"
+      loop_control:
+        label: "{{ item.item.repo }}"
+      when: item.rc == 0
+
+    # Only empty directories are removed; anything with content is left alone
+    - name: Remove unneeded empty directories in home directory
+      ansible.builtin.command: >-
+        find {{ user_home }} -mindepth 1 -maxdepth 1 -type d -empty
+        ( -name Desktop -o -name Documents -o -name Music -o -name Public -o -name Templates )
+        -print -delete
+      register: removed_directories
+      changed_when: removed_directories.stdout | length > 0
+
+    # Source: https://www.reddit.com/r/golang/comments/10psufn/avoid_having_a_go_directory/
+    - name: Change `go` path to be hidden
+      ansible.builtin.command: go env -w GOPATH={{ user_home }}/.go
+    - name: Check if go path has been moved already
+      ansible.builtin.stat:
+        path: "{{ user_home }}/go"
+      register: godir
+    - name: Move go directory if it exists
+      ansible.builtin.command:
+        cmd: mv "{{ user_home }}/go" "{{ user_home }}/.go"
+      when: godir.stat.exists and godir.stat.isdir
+
+    # Only lists files that could be removed; nothing is deleted
+    - name: Schedule daily Downloads cleanup scan
+      ansible.builtin.cron:
+        name: "Downloads cleanup scan"
+        user: "{{ ansible_user }}"
+        job: "{{ cleanup_command }}"
+        minute: "0"
+        hour: "0"
+        state: present

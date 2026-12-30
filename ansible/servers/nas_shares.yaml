@@ -1,0 +1,44 @@
+- name: Mount shares from NAS
+  hosts: docker-master
+
+  vars:
+    nas_export: "192.168.1.122:/mnt/storage/storage_share"
+    nas_shares:
+      - name: jellyfin
+        mount_point: /media/nas
+      - name: gitea
+        mount_point: /media/gitea
+
+  tasks:
+    - name: Install NFS client
+      ansible.builtin.apt:
+        name:
+          - nfs-common
+        state: present
+        update_cache: true
+      become: true
+
+    # No owner or mode: once the share is mounted, they would apply to the NAS
+    # directory instead of the local one
+    - name: Ensure mount points exist
+      ansible.builtin.file:
+        path: "{{ item.mount_point }}"
+        state: directory
+      loop: "{{ nas_shares }}"
+      loop_control:
+        label: "{{ item.name }}"
+      become: true
+
+    - name: Add shares to fstab and mount them
+      ansible.posix.mount:
+        src: "{{ nas_export }}/{{ item.name }}"
+        path: "{{ item.mount_point }}"
+        fstype: nfs
+        opts: defaults,_netdev,nofail
+        dump: "0"
+        passno: "0"
+        state: mounted
+      loop: "{{ nas_shares }}"
+      loop_control:
+        label: "{{ item.name }}"
+      become: true

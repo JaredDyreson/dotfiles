@@ -1,4 +1,4 @@
-- name: Install and configure zsh
+- name: Configure the shell - zsh and sudo prompt
   hosts: all
 
   tasks:
@@ -8,6 +8,7 @@
           - curl
           - git
           - ncurses-term # terminfo for TERM=alacritty
+          - sudo
           - zsh
         state: present
         update_cache: true
@@ -54,7 +55,7 @@
 
     - name: Copy zsh configuration
       ansible.builtin.copy:
-        src: ../configs/cli_tools/zsh/zshrc
+        src: ../configs/zsh/zshrc
         dest: "{{ user_home }}/.zshrc"
         mode: '0644'
         owner: "{{ ansible_user }}"
@@ -66,4 +67,15 @@
         name: "{{ ansible_user }}"
         shell: /usr/bin/zsh
         state: present
+      become: true
+
+    # Print asterisks when typing in sudo password
+    - name: Enable sudo password feedback (asterisks)
+      ansible.builtin.copy:
+        dest: /etc/sudoers.d/pwfeedback
+        content: "Defaults pwfeedback\n"
+        owner: root
+        group: root
+        mode: '0440'
+        validate: '/usr/sbin/visudo -cf %s'
       become: true
