@@ -1,0 +1,34 @@
+---
+- name: Install LaTeX (TeX Live) and pdflatex
+  hosts: all
+  gather_facts: true
+  become: true
+
+  vars:
+    texlive_packages:
+      - texlive
+      - texlive-latex-extra
+      - texlive-fonts-recommended
+      - texlive-fonts-extra
+      - texlive-xetex
+      - latexmk
+
+  tasks:
+    - name: Ensure apt cache is up to date
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install TeX Live packages
+      ansible.builtin.apt:
+        name: "{{ texlive_packages }}"
+        state: present
+
+    - name: Verify pdflatex is available
+      ansible.builtin.command: pdflatex --version
+      register: pdflatex_version
+      changed_when: false
+
+    - name: Display pdflatex version
+      ansible.builtin.debug:
+        msg: "{{ pdflatex_version.stdout_lines[0] }}"
