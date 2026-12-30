@@ -4,11 +4,11 @@ set -e
 export HOME=/root LANG=C.UTF-8 LC_ALL=C.UTF-8
 
 # Wait up to 2 min for the local git server
-timeout 120 sh -c 'until curl -s -o /dev/null http://192.168.1.250:3000/; do sleep 3; done'
+timeout 120 sh -c 'until curl -s -o /dev/null http://192.168.1.134:3000/; do sleep 3; done'
 
 # Skip the clone if an earlier attempt already made it
 if [ ! -d /home/jared/dotfiles/.git ]; then
-    sudo -H -u jared git clone http://192.168.1.250:3000/jared/dotfiles.git /home/jared/dotfiles
+    sudo -H -u jared git clone http://192.168.1.134:3000/jared/dotfiles.git /home/jared/dotfiles
 fi
 
 # Playbooks expect ~/Pictures to exist, and ~/.cache must not be created by root
