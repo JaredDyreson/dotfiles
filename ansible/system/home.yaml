@@ -2,8 +2,13 @@
   hosts: all
 
   vars:
-    gitea: "gitea@192.168.1.250"
-    projects: ["jared/dotfiles.git"]
+    gitea: "ssh://git@192.168.1.134:222"
+    # Projects go in ~/Projects/<project>/master, with worktrees next to master
+    repositories:
+      - repo: jared/dotfiles.git
+        dest: Projects/dotfiles/master
+      - repo: obsidian/notes.git
+        dest: Documents/obsidian
     downloads_path: "{{ user_home }}/Downloads"
     cleanup_command: >-
       find {{ downloads_path }} -mindepth 1 \( -type f -mtime +7 -atime +7 \) -print &&
@@ -17,36 +22,40 @@
 
     # On a new machine the key from ssh.yaml is not registered with Gitea yet.
     # BatchMode stops ssh from waiting for a password or host key prompt.
-    - name: Check which projects can be read from Gitea
+    - name: Check which repositories can be read from Gitea
       ansible.builtin.command:
-        cmd: git ls-remote "{{ gitea }}:{{ item }}" HEAD
+        cmd: git ls-remote "{{ gitea }}/{{ item.repo }}" HEAD
         # Outside this repo, so its git config cannot affect the result
         chdir: "{{ user_home }}"
       environment:
         GIT_SSH_COMMAND: ssh -o BatchMode=yes -o ConnectTimeout=10
-      loop: "{{ projects }}"
+      loop: "{{ repositories }}"
+      loop_control:
+        label: "{{ item.repo }}"
       register: gitea_access
       failed_when: false
       changed_when: false
       check_mode: false
 
-    - name: Report projects that will not be cloned
+    - name: Report repositories that will not be cloned
       ansible.builtin.debug:
-        msg: "Skipping {{ item.item }}: {{ item.stderr }}"
+        msg: "Skipping {{ item.item.repo }}: {{ item.stderr }}"
       loop: "{{ gitea_access.results }}"
       loop_control:
-        label: "{{ item.item }}"
+        label: "{{ item.item.repo }}"
       when: item.rc != 0
 
-    - name: Clone frequent projects
+    # Existing clones are left alone: updating resets the checked-out branch to
+    # the remote, which would discard unpushed commits.
+    - name: Clone repositories
       ansible.builtin.git:
-        repo: "{{ gitea }}:{{ item.item }}"
-        dest: "{{ user_home }}/Projects/{{ item.item }}"
-        clone: yes
-        update: yes
+        repo: "{{ gitea }}/{{ item.item.repo }}"
+        dest: "{{ user_home }}/{{ item.item.dest }}"
+        version: master
+        update: false
       loop: "{{ gitea_access.results }}"
       loop_control:
-        label: "{{ item.item }}"
+        label: "{{ item.item.repo }}"
       when: item.rc == 0
 
     # Only empty directories are removed; anything with content is left alone

@@ -6,6 +6,20 @@ Ansible playbooks that set up personal workstations. `ansible/master.yaml` runs 
 
 Files that playbooks install live in `ansible/configs/<app>/`, one directory per application. Keep them inside `ansible/`, because `run_check` mounts only that directory.
 
+## Project layout
+
+`system/home.yaml` clones each project to `~/Projects/<project>/master`. Every other directory next to `master` is a git worktree of it:
+
+```
+~/Projects/resume/
+├── master/          # clone, on the master branch
+└── resume-update/   # worktree, on feature/resume-update
+```
+
+To add one, run `git worktree add ../<name> -b <branch>` from `master/`.
+
+The Obsidian notes are the exception: they are cloned straight to `~/Documents/obsidian`.
+
 ## Testing playbooks
 
 Run quick tests directly on the host, not in a container. A quick test is one that changes nothing on the system, such as `ansible-playbook --syntax-check` or trying a single task against a scratch file.
