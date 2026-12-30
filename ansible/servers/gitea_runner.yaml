@@ -6,7 +6,7 @@
 
 # Everything the jobs in .gitea/workflows expect to find on the runner
 - name: Install CI job dependencies
-  hosts: all
+  hosts: gitea-runner
 
   tasks:
     - name: Install packages used by CI jobs
@@ -42,4 +42,154 @@
         stdin: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../Dockerfile') }}"
       register: new_test_image
       changed_when: new_test_image.stdout != old_test_image.stdout
+      become: true
+
+# The first run needs a registration token from Site Administration > Actions >
+# Runners on the Gitea instance:
+#   ansible-playbook servers/gitea_runner.yaml -e gitea_runner_token=<token>
+- name: Install Gitea Runner
+  hosts: gitea-runner
+
+  vars:
+    # Set to a version without the leading "v" (e.g. "6.2.1") to pin a release.
+    gitea_runner_version: latest
+    gitea_runner_releases_api: https://gitea.com/api/v1/repos/gitea/runner/releases
+    gitea_runner_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']] }}"
+    gitea_runner_instance: https://gitea.jareddyreson.com
+    gitea_runner_name: "{{ ansible_facts['hostname'] }}"
+    # "host" runs jobs directly on this machine, not in a container
+    gitea_runner_labels:
+      - "global-runner:host"
+    gitea_runner_user: gitea-runner
+    gitea_runner_home: /var/lib/gitea-runner
+    gitea_runner_config: /etc/gitea-runner/config.yaml
+
+  tasks:
+    - name: Check for an existing registration
+      ansible.builtin.stat:
+        path: "{{ gitea_runner_home }}/.runner"
+      register: gitea_runner_registration
+      become: true
+
+    - name: Require a token if the runner is not registered
+      ansible.builtin.assert:
+        that: gitea_runner_token | default('') | length > 0
+        fail_msg: "Not registered with {{ gitea_runner_instance }} yet: set gitea_runner_token"
+        quiet: true
+      when: not gitea_runner_registration.stat.exists
+
+    - name: Get Gitea Runner release metadata
+      ansible.builtin.uri:
+        url: "{{ gitea_runner_releases_api }}/{{ 'latest' if gitea_runner_version == 'latest' else 'tags/v' ~ gitea_runner_version }}"
+        return_content: true
+      register: gitea_runner_release
+
+    # Only downloads when the installed binary does not match the checksum
+    - name: Install Gitea Runner binary
+      ansible.builtin.get_url:
+        url: "{{ gitea_runner_url }}"
+        dest: /usr/local/bin/gitea-runner
+        checksum: "sha256:{{ gitea_runner_url }}.sha256"
+        owner: root
+        group: root
+        mode: '0755'
+      vars:
+        target_version: "{{ gitea_runner_release.json.tag_name | regex_replace('^v', '') }}"
+        gitea_runner_url: "https://dl.gitea.com/gitea-runner/{{ target_version }}/gitea-runner-{{ target_version }}-linux-{{ gitea_runner_arch }}"
+      become: true
+      notify: Restart Gitea Runner
+
+    # Jobs run as this user. The docker group makes it equivalent to root, so
+    # only trusted repositories should be able to use this runner.
+    - name: Create runner user
+      ansible.builtin.user:
+        name: "{{ gitea_runner_user }}"
+        system: true
+        home: "{{ gitea_runner_home }}"
+        shell: /usr/sbin/nologin
+        groups: docker
+        append: true
+      become: true
+      notify: Restart Gitea Runner
+
+    - name: Create config directory
+      ansible.builtin.file:
+        path: "{{ gitea_runner_config | dirname }}"
+        state: directory
+        mode: '0755'
+      become: true
+
+    - name: Write runner config
+      ansible.builtin.copy:
+        content: |
+          runner:
+            file: {{ gitea_runner_home }}/.runner
+            # Let a running job finish before a restart; keep below TimeoutStopSec
+            shutdown_timeout: 30m
+            labels: {{ gitea_runner_labels | to_json }}
+        dest: "{{ gitea_runner_config }}"
+        mode: '0644'
+      become: true
+      notify: Restart Gitea Runner
+
+    # runuser instead of become_user, which needs the acl package to switch
+    # between two unprivileged users
+    - name: Register runner with Gitea
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - --user={{ gitea_runner_user }}
+          - --
+          - /usr/local/bin/gitea-runner
+          - register
+          - --no-interactive
+          - --config={{ gitea_runner_config }}
+          - --instance={{ gitea_runner_instance }}
+          - --name={{ gitea_runner_name }}
+        chdir: "{{ gitea_runner_home }}"
+        creates: "{{ gitea_runner_home }}/.runner"
+      environment:
+        # Not an argument, so it does not show up in the process list
+        GITEA_RUNNER_REGISTRATION_TOKEN: "{{ gitea_runner_token | default('') }}"
+      become: true
+
+    - name: Install runner service
+      ansible.builtin.copy:
+        content: |
+          [Unit]
+          Description=Gitea Actions runner
+          Documentation=https://gitea.com/gitea/runner
+          After=network-online.target docker.service
+          Wants=network-online.target docker.service
+
+          [Service]
+          ExecStart=/usr/local/bin/gitea-runner daemon --config {{ gitea_runner_config }}
+          WorkingDirectory={{ gitea_runner_home }}
+          User={{ gitea_runner_user }}
+          Restart=on-failure
+          RestartSec=5s
+          KillMode=mixed
+          TimeoutStopSec=31min
+
+          [Install]
+          WantedBy=multi-user.target
+        dest: /etc/systemd/system/gitea-runner.service
+        mode: '0644'
+      become: true
+      notify: Restart Gitea Runner
+
+    - name: Enable and start runner service
+      ansible.builtin.systemd:
+        name: gitea-runner
+        enabled: true
+        state: started
+        daemon_reload: true
+      become: true
+
+  handlers:
+    - name: Restart Gitea Runner
+      ansible.builtin.systemd:
+        name: gitea-runner
+        state: restarted
+        daemon_reload: true
       become: true
