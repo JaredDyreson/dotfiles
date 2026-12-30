@@ -1,0 +1,34 @@
+- name: Mount Jellyfin share from NAS
+  hosts: docker-master
+
+  vars:
+    jellyfin_share: "192.168.1.122:/mnt/storage/storage_share/jellyfin"
+    jellyfin_mount_point: "/media/nas"
+
+  tasks:
+    - name: Install NFS client
+      ansible.builtin.apt:
+        name:
+          - nfs-common
+        state: present
+        update_cache: true
+      become: true
+
+    # No owner or mode: once the share is mounted, they would apply to the NAS
+    # directory instead of the local one
+    - name: Ensure mount point exists
+      ansible.builtin.file:
+        path: "{{ jellyfin_mount_point }}"
+        state: directory
+      become: true
+
+    - name: Add Jellyfin share to fstab and mount it
+      ansible.posix.mount:
+        src: "{{ jellyfin_share }}"
+        path: "{{ jellyfin_mount_point }}"
+        fstype: nfs
+        opts: defaults,_netdev,nofail
+        dump: "0"
+        passno: "0"
+        state: mounted
+      become: true
