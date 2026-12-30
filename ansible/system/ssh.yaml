@@ -17,7 +17,7 @@
 
     - name: Generate SSH key
       ansible.builtin.command:
-        cmd: ssh-keygen -t ed25519 -C "{{ git.email | default(ansible_user) }}" -f {{ user_home }}/.ssh/id_ed25519 -N ""
+        cmd: ssh-keygen -t ed25519 -C "{{ git_email | default(ansible_user) }}" -f {{ user_home }}/.ssh/id_ed25519 -N ""
       become_user: "{{ ansible_user }}"
       become: true
       when: not ssh_key_stat.stat.exists
