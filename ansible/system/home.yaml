@@ -11,8 +11,10 @@
         dest: Documents/obsidian
     downloads_path: "{{ user_home }}/Downloads"
     cleanup_command: >-
-      find {{ downloads_path }} -mindepth 1 \( -type f -mtime +7 -atime +7 \) -print &&
-      find {{ downloads_path }} -mindepth 1 -type d -empty -print
+      find {{ downloads_path }} -mindepth 1 \( -type f -mtime +7 -atime +7 \) -delete &&
+      find {{ downloads_path }} -mindepth 1 -type d -empty -delete
+    obsidian_sync: >-
+      git -C /home/jared/Documents/obsidian add * && git -C /home/jared/Documents/obsidian commit -m "automate(notes): beep boop"
 
   tasks:
     - name: Create projects directory
@@ -79,12 +81,20 @@
         cmd: mv "{{ user_home }}/go" "{{ user_home }}/.go"
       when: godir.stat.exists and godir.stat.isdir
 
-    # Only lists files that could be removed; nothing is deleted
     - name: Schedule daily Downloads cleanup scan
       ansible.builtin.cron:
         name: "Downloads cleanup scan"
         user: "{{ ansible_user }}"
         job: "{{ cleanup_command }}"
+        minute: "0"
+        hour: "0"
+        state: present
+
+    - name: Schedule daily notes backup
+      ansible.builtin.cron:
+        name: "Daily notes backup"
+        user: "{{ ansible_user }}"
+        job: "{{ obsidian_sync }}"
         minute: "0"
         hour: "0"
         state: present
