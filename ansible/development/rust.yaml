@@ -118,6 +118,16 @@
       become_user: "{{ ansible_user }}"
       become: true
 
+    - name: Install cargo-llvm-cov
+      ansible.builtin.shell: cargo install --locked cargo-llvm-cov
+      environment:
+        RUSTUP_HOME: "{{ rustup_home }}"
+        CARGO_HOME: "{{ cargo_home }}"
+        CARGO_TARGET_DIR: /var/tmp/cargo-llvm-cov-target
+        PATH: "{{ cargo_home }}/bin:{{ ansible_env.PATH }}"
+      become_user: "{{ ansible_user }}"
+      become: true
+
     - name: Ensure cargo directory ownership
       ansible.builtin.file:
         path: "{{ cargo_home }}"
